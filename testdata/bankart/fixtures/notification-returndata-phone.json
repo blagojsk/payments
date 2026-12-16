@@ -1,0 +1,13 @@
+{
+  "result": "OK",
+  "uuid": "7f3c91e2a4d05b8e6c17",
+  "merchantTransactionId": "2026-03-14-0031",
+  "transactionType": "DEBIT",
+  "paymentMethod": "CarrierBilling",
+  "returnData": {
+    "_TYPE": "phoneData",
+    "phoneNumber": "+38970123456",
+    "country": "MK",
+    "operator": "A1"
+  }
+}

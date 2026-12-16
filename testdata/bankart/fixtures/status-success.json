@@ -1,0 +1,36 @@
+{
+  "success": true,
+  "transactionStatus": "SUCCESS",
+  "uuid": "7f3c91e2a4d05b8e6c15",
+  "merchantTransactionId": "2026-03-14-0001",
+  "purchaseId": "20260314-7f3c91e2a4d05b8e6c15",
+  "transactionType": "debit",
+  "paymentMethod": "Creditcard",
+  "amount": "9.99",
+  "currency": "EUR",
+  "customer": {
+    "firstName": "Ana",
+    "lastName": "Petrova",
+    "company": "Northwind Ltd.",
+    "emailVerified": true
+  },
+  "extraData": {
+    "orderRef": "A-1001",
+    "channel": "web"
+  },
+  "returnData": {
+    "creditcardData": {
+      "type": "visa",
+      "cardHolder": "Ana Petrova",
+      "expiryMonth": 12,
+      "expiryYear": 2030,
+      "binDigits": "12345678",
+      "firstSixDigits": "123456",
+      "lastFourDigits": "4321",
+      "threeDSecure": "OFF",
+      "binBrand": "VISA",
+      "binBank": "EXAMPLE SAVINGS BANK",
+      "binCountry": "US"
+    }
+  }
+}

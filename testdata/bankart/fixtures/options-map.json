@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "options": {
+    "bank1": "First Example Bank",
+    "bank2": "Second Example Bank",
+    "bank3": "Third Example Bank",
+    "bank4": "Fourth Example Bank"
+  }
+}

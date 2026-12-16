@@ -1,0 +1,16 @@
+{
+  "result": "OK",
+  "uuid": "4a6e8c0b2d9f1e3a5c77",
+  "merchantTransactionId": "2026-03-14-0021",
+  "purchaseId": "20260321-4a6e8c0b2d9f1e3a5c77",
+  "transactionType": "DEBIT",
+  "paymentMethod": "Creditcard",
+  "amount": "9.99",
+  "currency": "EUR",
+  "scheduleData": {
+    "scheduleId": "SC-7d2f-41a0-9c6e-b815-03fa-5e27",
+    "scheduleStatus": "ACTIVE",
+    "scheduledAt": "2026-05-14T09:00:00+00:00",
+    "merchantMetaData": "plan=basic"
+  }
+}

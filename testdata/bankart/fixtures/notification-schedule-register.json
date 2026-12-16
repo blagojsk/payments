@@ -1,0 +1,12 @@
+{
+  "result": "OK",
+  "uuid": "b28d4e6f10c3a597e2d4",
+  "merchantTransactionId": "2026-03-14-0020",
+  "transactionType": "REGISTER",
+  "paymentMethod": "Creditcard",
+  "scheduleData": {
+    "scheduleId": "SC-7d2f-41a0-9c6e-b815-03fa-5e27",
+    "scheduleStatus": "ACTIVE",
+    "scheduledAt": "2026-04-14T09:00:00+00:00"
+  }
+}

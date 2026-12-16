@@ -1,0 +1,19 @@
+{
+  "result": "ERROR",
+  "message": "STOLEN_CARD",
+  "code": "2016",
+  "adapterMessage": "Declined by the issuer",
+  "adapterCode": "1234",
+  "uuid": "7f3c91e2a4d05b8e6c15",
+  "merchantTransactionId": "2026-03-14-0008",
+  "purchaseId": "20260321-7f3c91e2a4d05b8e6c15",
+  "transactionType": "DEBIT",
+  "paymentMethod": "DirectDebit",
+  "amount": "9.99",
+  "currency": "EUR",
+  "customer": {
+    "firstName": "Ana",
+    "lastName": "Petrova",
+    "emailVerified": "false"
+  }
+}

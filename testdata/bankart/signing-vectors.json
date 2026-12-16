@@ -1,0 +1,10 @@
+{
+  "_comment": "A synthetic signature vector, computed independently with Python's hmac and never by the code under test. Read by the Java HmacSignerTest and the Go signing tests, so the two can never drift. The body is the compact form that is actually hashed; requestUri has the API key substituted.",
+  "sharedSecret": "test-shared-secret",
+  "contentType": "application/json; charset=utf-8",
+  "date": "Tue, 14 Jul 2026 13:15:03 UTC",
+  "body": "{\"merchantTransactionId\":\"2026-03-14-0004\",\"amount\":\"9.99\",\"currency\":\"EUR\"}",
+  "bodySha512Hex": "8241e01c5b80029b27075372cc42e1f54d076c721b63f47495a7b26100dc569b6dc0484e9cc84a0d4cf28d5a443892934dfb1b8c6de98249c6f032e701fc725e",
+  "requestUri": "/api/v3/transaction/test-api-key/debit",
+  "expectedSignature": "371r15wpmtBTWoZ9M7R+IfeKf/SKY31zjHlq6iWDdcFWx9qy665zJVi6bJT3wgCrVGyr0YXjGFqzpftOCakkHw=="
+}

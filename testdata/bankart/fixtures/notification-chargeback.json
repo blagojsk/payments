@@ -1,0 +1,18 @@
+{
+  "result": "OK",
+  "uuid": "7f3c91e2a4d05b8e6c15",
+  "merchantTransactionId": "auto-2026-03-14-0010",
+  "purchaseId": "20260321-7f3c91e2a4d05b8e6c15",
+  "transactionType": "CHARGEBACK",
+  "paymentMethod": "Creditcard",
+  "amount": 9.99,
+  "currency": "EUR",
+  "chargebackData": {
+    "originalUuid": "OrigTx7Q2mK9",
+    "originalMerchantTransactionId": "2026-03-14-0009",
+    "amount": 9.99,
+    "currency": "EUR",
+    "reason": "Cardholder dispute",
+    "chargebackDateTime": "2026-03-28T10:12:33Z"
+  }
+}

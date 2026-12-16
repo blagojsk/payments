@@ -1,0 +1,30 @@
+{
+  "result": "OK",
+  "uuid": "c41e7a20d9b6f3851e0a",
+  "merchantTransactionId": "20260317094512",
+  "purchaseId": "20260317-c41e7a20d9b6f3851e0a",
+  "transactionType": "DEBIT",
+  "paymentMethod": "Creditcard",
+  "amount": "9.99",
+  "currency": "EUR",
+  "returnData": {
+    "_TYPE": "cardData",
+    "type": "visa",
+    "cardHolder": "ana",
+    "expiryMonth": "02",
+    "expiryYear": "2025",
+    "binDigits": "41111111",
+    "firstSixDigits": "411111",
+    "lastFourDigits": "1111",
+    "fingerprint": "pJGMA8WikxW8rgbclNSp8bWEuWZyUhbMC/UOQFUExrq9ZcgwwIwydhljBmk7ULvcJR44TzbI5LnDwWxHfqDP5Q",
+    "threeDSecure": "OFF",
+    "binBrand": "VISA",
+    "binBank": "EXAMPLE NATIONAL BANK",
+    "binType": "",
+    "binLevel": "CLASSIC",
+    "binCountry": "US"
+  },
+  "extraData": {
+    "networkTokenStatus": "suspended"
+  }
+}

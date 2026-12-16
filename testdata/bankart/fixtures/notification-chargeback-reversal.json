@@ -1,0 +1,19 @@
+{
+  "result": "OK",
+  "uuid": "7f3c91e2a4d05b8e6c15",
+  "merchantTransactionId": "auto-2026-03-14-0012",
+  "purchaseId": "20260402-7f3c91e2a4d05b8e6c15",
+  "transactionType": "CHARGEBACK-REVERSAL",
+  "paymentMethod": "Creditcard",
+  "amount": "9.99",
+  "currency": "EUR",
+  "chargebackReversalData": {
+    "originalUuid": "OrigTx7Q2mK9",
+    "originalMerchantTransactionId": "2026-03-14-0011",
+    "chargebackUuid": "Cbk5Wn8Rt3Lp0Z",
+    "amount": "9.99",
+    "currency": "EUR",
+    "reason": "Dispute resolved",
+    "reversalDateTime": "2026-04-03T11:47:05Z"
+  }
+}

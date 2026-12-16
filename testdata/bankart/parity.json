@@ -1,0 +1,290 @@
+{
+  "_comment": "Cases both suites assert (Go: TestParityCasesSharedWithJava in golang/payments/bankart; Java: SharedParityTest in payments-bankart), so the two cannot drift on behaviour a JSON file can state. Each webhook signature is HMAC-SHA512 over the five components joined by bare newlines (METHOD, the lowercase hex SHA-512 of the UTF-8 body, contentType, date, callbackUri), keyed with sharedSecret, Base64 of the raw MAC, computed by an independent script and never by either suite's signer; the script reproduces testdata/bankart/signing-vectors.json first. The webhook date header and the verifier's clock (now) are fixed here, so no case reads the wall clock. A webhook case may override headers (a null value removes one). An expectation names the kind of refusal and the field, never the sentence: the two languages word their messages differently.",
+  "sharedSecret": "test-shared-secret",
+  "contentType": "application/json; charset=utf-8",
+  "callbackUri": "/payments/bankart/callback",
+  "date": "Tue, 14 Jul 2026 13:15:03 UTC",
+  "now": "2026-07-14T13:15:03Z",
+  "webhooks": [
+    {
+      "name": "a body that is not JSON",
+      "body": "this is not json",
+      "signature": "QTtR0MAW6vaJMkddtoE1VzH0K87wjlM+j24c9YoPvANWJS0Uqv/0JB/ZK3CQrSZ8al75HlLVLeJFYRVWjL60nQ==",
+      "expect": {
+        "thrown": "provider-error",
+        "provider": "bankart",
+        "outcomeUnknown": false,
+        "verificationFailure": false
+      }
+    },
+    {
+      "name": "an empty body",
+      "body": "",
+      "signature": "HzZPTWw1d97Qnmd81VPsfaCC4Ye5/rhGyNVcclr2YIStHcNyHsyr9TIYpgKokt4fB3RwsyoNKuzKH2F81RbvXQ==",
+      "expect": {
+        "thrown": "provider-error",
+        "provider": "bankart",
+        "outcomeUnknown": false,
+        "verificationFailure": false
+      }
+    },
+    {
+      "name": "a JSON array",
+      "body": "[1, 2]",
+      "signature": "sfMgKDCCU4AuizZ8aqSSorFl1hNt6HWraHcb6xRAjl/TI8WE/VuplitMTd9prmU2hsn2hL6nOS2fRrCHDlB3PA==",
+      "expect": {
+        "thrown": "provider-error",
+        "provider": "bankart",
+        "outcomeUnknown": false,
+        "verificationFailure": false
+      }
+    },
+    {
+      "name": "a field of the wrong shape",
+      "body": "{\"result\":\"OK\",\"uuid\":\"u-1\",\"customer\":\"nobody\"}",
+      "signature": "ORdr7yPEtN5BNE0n+qIs3sDIsfo1VIBIeQnzCUjVty6+YKzAc3iGs9uuv9POl7ZWYLqI+tWMWqx90CaA9X2Upw==",
+      "expect": {
+        "thrown": "provider-error",
+        "provider": "bankart",
+        "outcomeUnknown": false,
+        "verificationFailure": false
+      }
+    },
+    {
+      "name": "a currency that is not an ISO code keeps the event and drops the amount",
+      "body": "{\"result\":\"OK\",\"uuid\":\"u-1\",\"transactionType\":\"DEBIT\",\"amount\":\"9.99\",\"currency\":\"eur\"}",
+      "signature": "D06QMNXag6xQlyOtLWPUmPQ/dKoRrpX8VqPWarA3t4Msdk9/P2N4amxSjFMktGCzMdWAcpiC5pXgDxKYneclBw==",
+      "expect": {
+        "event": "PaymentSucceeded",
+        "paymentRef": "u-1",
+        "amount": null
+      }
+    },
+    {
+      "name": "a callback with neither uuid nor merchantTransactionId",
+      "body": "{\"result\":\"OK\",\"transactionType\":\"DEBIT\"}",
+      "signature": "A92Kr9fqkyLrXdydwnhCfffnPeliGriTC4f5ZNu1i7usfCx9IGdtdZ9o7dkDeiu9rJuWiv2xSCmGD5Q/S902BA==",
+      "expect": {
+        "event": "UnknownEvent",
+        "eventId": "DEBIT:"
+      }
+    },
+    {
+      "name": "a callback with a blank uuid falls back to its type and merchant transaction id",
+      "body": "{\"result\":\"OK\",\"uuid\":\"   \",\"transactionType\":\"DEBIT\",\"merchantTransactionId\":\"tx-7\"}",
+      "signature": "9YjxB5zx1qTJTfPY31/4zVxKd+gVbSdh4rfWd9bmGQm737/Zpon6Y3G1c5s9WXwLeg/n/VNEdFkdURhSRxtGdA==",
+      "expect": {
+        "event": "UnknownEvent",
+        "eventId": "DEBIT:tx-7"
+      }
+    },
+    {
+      "name": "a callback with no uuid, type or merchant transaction id",
+      "body": "{\"result\":\"OK\"}",
+      "signature": "ZWhO1ncHtxmeXrov8VZHtre+bVXqqWZLLP2Zwd3ac3GbWjhcmOtubSsABuLZZdK8rE6hKrcNH3C4ugthmr0LTw==",
+      "expect": {
+        "event": "UnknownEvent",
+        "eventId": "UNKNOWN:"
+      }
+    },
+    {
+      "name": "a hyphenated transaction type is written as its constant name",
+      "body": "{\"result\":\"OK\",\"transactionType\":\"CHARGEBACK-REVERSAL\",\"merchantTransactionId\":\"tx-7\"}",
+      "signature": "CXApvPuSgzjRTL08AAdYGOkc75elTxVnNMp6D6yp0SSDOolJceXhyCJ1yG2FnDn0sIjBtVcV0Vf+N9S5a6fTdg==",
+      "expect": {
+        "event": "UnknownEvent",
+        "eventId": "CHARGEBACK_REVERSAL:tx-7"
+      }
+    },
+    {
+      "name": "an unrecognised transaction type is written UNKNOWN",
+      "body": "{\"result\":\"OK\",\"transactionType\":\"FOO\",\"merchantTransactionId\":\"tx-7\"}",
+      "signature": "4WVxIS71pBix6pHzbG6X/3u3o4loMLCES5e41z10Q91Ua8lUwClGMY6xE4lsLbbWqxDN52ETffcqXjl3veXvtA==",
+      "expect": {
+        "event": "UnknownEvent",
+        "eventId": "UNKNOWN:tx-7"
+      }
+    },
+    {
+      "name": "a callback with a no-break space uuid is blank, as Go's unicode.IsSpace defines it",
+      "body": "{\"result\":\"OK\",\"uuid\":\"\\u00a0\",\"transactionType\":\"DEBIT\",\"merchantTransactionId\":\"tx-7\"}",
+      "signature": "b3IcuSrkpZJ+Gydcrv/kWN/hDohIu3LT5NtQl9woDKg/oF6KWLg420LQrLggK4egwWR3vFy3N2Hs3Orl3p74oQ==",
+      "expect": {
+        "event": "UnknownEvent",
+        "eventId": "DEBIT:tx-7"
+      }
+    },
+    {
+      "name": "a callback with a file separator uuid is not blank, as Go's unicode.IsSpace defines it",
+      "body": "{\"result\":\"OK\",\"uuid\":\"\\u001c\",\"transactionType\":\"DEBIT\",\"merchantTransactionId\":\"tx-7\"}",
+      "signature": "Oyz1wMtM+nPQdFVsBGtQPGupm4ABwyfe+mX4fmZWPVuAidu5kt78gporDA9agdAP+jQHB9pQdqk9oWN0nrHrsA==",
+      "expect": {
+        "event": "PaymentSucceeded",
+        "paymentRef": "\u001c",
+        "amount": null
+      }
+    },
+    {
+      "name": "a signature header of only a no-break space is refused as missing, as Go's unicode.IsSpace defines it",
+      "body": "{\"result\":\"OK\",\"uuid\":\"u-1\",\"transactionType\":\"DEBIT\"}",
+      "signature": "sAo9eF2kW71IoV33bVvu7zUtz68Fr/q1iT8huUYT7hVZ4u9SXs0vGPOEhnJaSuwFKVx6CxL66gc/gta4dccwcw==",
+      "headers": {
+        "X-Signature": "\u00a0"
+      },
+      "expect": {
+        "thrown": "webhook-verification",
+        "provider": "bankart",
+        "reason": "missing-signature-header"
+      }
+    },
+    {
+      "name": "an X-Date header of only a no-break space is refused as missing and does not fall back to a valid Date",
+      "body": "{\"result\":\"OK\",\"uuid\":\"u-1\",\"transactionType\":\"DEBIT\"}",
+      "signature": "sAo9eF2kW71IoV33bVvu7zUtz68Fr/q1iT8huUYT7hVZ4u9SXs0vGPOEhnJaSuwFKVx6CxL66gc/gta4dccwcw==",
+      "headers": {
+        "X-Date": "\u00a0"
+      },
+      "expect": {
+        "thrown": "webhook-verification",
+        "provider": "bankart",
+        "reason": "missing-date-header"
+      }
+    },
+    {
+      "name": "a Date header of only a no-break space with no X-Date is refused as missing, as Go's unicode.IsSpace defines it",
+      "body": "{\"result\":\"OK\",\"uuid\":\"u-1\",\"transactionType\":\"DEBIT\"}",
+      "signature": "sAo9eF2kW71IoV33bVvu7zUtz68Fr/q1iT8huUYT7hVZ4u9SXs0vGPOEhnJaSuwFKVx6CxL66gc/gta4dccwcw==",
+      "headers": {
+        "X-Date": null,
+        "Date": "\u00a0"
+      },
+      "expect": {
+        "thrown": "webhook-verification",
+        "provider": "bankart",
+        "reason": "missing-date-header"
+      }
+    }
+  ],
+  "schedules": {
+    "refusedPeriodUnits": [
+      {
+        "name": "an absent unit",
+        "periodUnit": null,
+        "expect": {
+          "refused": "invalid-argument",
+          "field": "periodUnit"
+        }
+      },
+      {
+        "name": "the UNKNOWN unit",
+        "periodUnit": "UNKNOWN",
+        "expect": {
+          "refused": "invalid-argument",
+          "field": "periodUnit"
+        }
+      }
+    ],
+    "changes": [
+      {
+        "name": "a start request with an absent unit",
+        "operation": "start",
+        "periodUnit": null,
+        "request": {
+          "registrationUuid": "reg-1",
+          "amount": "5.00",
+          "currency": "EUR",
+          "periodLength": 1
+        },
+        "expectBody": "{\"registrationUuid\":\"reg-1\",\"amount\":\"5.00\",\"currency\":\"EUR\",\"periodLength\":1}"
+      },
+      {
+        "name": "a start request with the UNKNOWN unit",
+        "operation": "start",
+        "periodUnit": "UNKNOWN",
+        "request": {
+          "registrationUuid": "reg-1",
+          "amount": "5.00",
+          "currency": "EUR",
+          "periodLength": 1
+        },
+        "expectBody": "{\"registrationUuid\":\"reg-1\",\"amount\":\"5.00\",\"currency\":\"EUR\",\"periodLength\":1}"
+      },
+      {
+        "name": "an update request with an absent unit",
+        "operation": "update",
+        "periodUnit": null,
+        "request": {
+          "amount": "5.00",
+          "currency": "EUR",
+          "periodLength": 1
+        },
+        "expectBody": "{\"amount\":\"5.00\",\"currency\":\"EUR\",\"periodLength\":1}"
+      },
+      {
+        "name": "an update request with the UNKNOWN unit",
+        "operation": "update",
+        "periodUnit": "UNKNOWN",
+        "request": {
+          "amount": "5.00",
+          "currency": "EUR",
+          "periodLength": 1
+        },
+        "expectBody": "{\"amount\":\"5.00\",\"currency\":\"EUR\",\"periodLength\":1}"
+      }
+    ]
+  },
+  "redirects": {
+    "blankUrls": [
+      {
+        "name": "an empty redirect URL",
+        "redirectUrl": "",
+        "expect": {
+          "refused": "invalid-argument",
+          "field": "redirectUrl"
+        }
+      },
+      {
+        "name": "a blank redirect URL",
+        "redirectUrl": "   ",
+        "expect": {
+          "refused": "invalid-argument",
+          "field": "redirectUrl"
+        }
+      },
+      {
+        "name": "a redirect URL of only a no-break space",
+        "redirectUrl": "\u00a0",
+        "expect": {
+          "refused": "invalid-argument",
+          "field": "redirectUrl"
+        }
+      }
+    ],
+    "checkouts": [
+      {
+        "name": "a REDIRECT answer with an empty redirectUrl",
+        "redirectUrl": "",
+        "expect": {
+          "thrown": "provider-error",
+          "outcomeUnknown": false
+        }
+      },
+      {
+        "name": "a REDIRECT answer with a blank redirectUrl",
+        "redirectUrl": "   ",
+        "expect": {
+          "thrown": "provider-error",
+          "outcomeUnknown": false
+        }
+      },
+      {
+        "name": "a REDIRECT answer with a redirectUrl of only a no-break space",
+        "redirectUrl": "\u00a0",
+        "expect": {
+          "thrown": "provider-error",
+          "outcomeUnknown": false
+        }
+      }
+    ]
+  }
+}

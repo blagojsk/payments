@@ -1,0 +1,13 @@
+{
+  "result": "OK",
+  "uuid": "7f3c91e2a4d05b8e6c18",
+  "merchantTransactionId": "2026-03-14-0032",
+  "transactionType": "DEBIT",
+  "paymentMethod": "PayPal",
+  "returnData": {
+    "_TYPE": "walletData",
+    "walletReferenceId": "WAL-0001",
+    "walletOwner": "Ana Petrova",
+    "walletType": "PayPal"
+  }
+}

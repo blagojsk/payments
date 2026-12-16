@@ -1,0 +1,14 @@
+{
+  "result": "ERROR",
+  "uuid": "4a6e8c0b2d9f1e3a5c80",
+  "merchantTransactionId": "2026-03-14-0024",
+  "transactionType": "DEBIT",
+  "amount": "9.99",
+  "currency": "EUR",
+  "message": "Declined at renewal",
+  "code": 2016,
+  "scheduleData": {
+    "scheduleId": "SC-7d2f-41a0-9c6e-b815-03fa-5e27",
+    "scheduleStatus": "ERROR"
+  }
+}

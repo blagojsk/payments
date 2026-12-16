@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>net.simonovski</groupId>
+        <artifactId>payments</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>payments-bankart</artifactId>
+    <packaging>jar</packaging>
+
+    <name>payments-bankart</name>
+    <description>The Bankart (IXOPAY) Transaction API v3 client, and its PaymentProvider adapter.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>net.simonovski</groupId>
+            <artifactId>payments-core</artifactId>
+        </dependency>
+
+        <!-- TEST scope only. The module reads and writes JSON through its own internal reader, so a
+             consumer already running Jackson 3 never receives Jackson 2 from it. The tests keep
+             Jackson as an INDEPENDENT reader: they assert the JSON actually sent with a parser that is
+             not the class under test, which is the point of asserting the wire. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+                The manual Bankart sim connector run (CLAUDE.md's one exception to "never call a live gateway").
+                Started only by `./mvnw -pl payments-bankart -am test-compile exec:java -Dexec.args="..."`; no
+                phase runs it.
+            -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <skip>false</skip>
+                    <mainClass>net.simonovski.payments.bankart.sim.SimConnectorRun</mainClass>
+                    <classpathScope>test</classpathScope>
+                    <cleanupDaemonThreads>false</cleanupDaemonThreads>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals><goal>report</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <!-- No rule-level <includes>: on a BUNDLE rule they are matched against the
+                                         bundle NAME, not class paths, so a class-path pattern matches nothing and the
+                                         check passes vacuously at any coverage. A BUNDLE rule already covers exactly
+                                         this module's main classes. -->
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.90</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

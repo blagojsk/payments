@@ -1,0 +1,20 @@
+{
+  "result": "OK",
+  "uuid": "7f3c91e2a4d05b8e6c16",
+  "merchantTransactionId": "2026-03-14-0030",
+  "transactionType": "DEBIT",
+  "paymentMethod": "DirectDebit",
+  "amount": "9.99",
+  "currency": "EUR",
+  "returnData": {
+    "_TYPE": "ibanData",
+    "accountOwner": "Ana Petrova",
+    "iban": "AT483200000012345864",
+    "bic": "EXMPATW1",
+    "mandateId": "1234",
+    "mandateDate": "2026-03-01",
+    "bankName": "Example Bank",
+    "bankBranchName": "Graz",
+    "country": "AT"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "success": false,
+  "errorMessage": "Unknown schedule for this connector",
+  "errorCode": 7040
+}

@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>net.simonovski</groupId>
+    <artifactId>payments</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>payments</name>
+    <description>A provider-neutral payments SPI for Java, with a Bankart adapter.</description>
+    <url>https://github.com/blagojsk/payments</url>
+
+    <licenses>
+        <license>
+            <name>Apache-2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>blagojsk</id>
+            <name>Blagoj Simonovski</name>
+            <url>https://github.com/blagojsk</url>
+        </developer>
+    </developers>
+
+    <scm child.scm.connection.inherit.append.path="false"
+         child.scm.developerConnection.inherit.append.path="false"
+         child.scm.url.inherit.append.path="false">
+        <connection>scm:git:https://github.com/blagojsk/payments.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/blagojsk/payments.git</developerConnection>
+        <url>https://github.com/blagojsk/payments</url>
+    </scm>
+
+    <!-- Two artifacts, one repository, one version, one release. Neither has a runtime dependency:
+         `payments-bankart` carries its own JSON reader and writer, because known consumers run Jackson 3,
+         where an unwanted Jackson 2 is not a version conflict Maven can mediate but a second,
+         differently-named library nobody asked for. The split keeps the SPI usable on its own.
+
+         Splitting them at the VERSION instead — two release trains — would let a consumer resolve
+         payments-core:0.3.0 against payments-bankart:0.1.0 and meet the mismatch as a NoSuchMethodError
+         at the first webhook. Both are published from the same commit at the same number precisely
+         so that cannot happen. -->
+    <modules>
+        <module>payments-core</module>
+        <module>payments-bankart</module>
+    </modules>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Consumers need JDK 25 or newer. `release` (not source/target) is what also checks every
+             call against the Java 25 API, so the bytecode version and the API surface cannot disagree.
+             Current language features are in scope here by choice, not by accident. -->
+        <maven.compiler.release>25</maven.compiler.release>
+
+        <jackson.version>2.22.2</jackson.version>
+        <junit.version>6.0.3</junit.version>
+        <assertj.version>3.27.7</assertj.version>
+        <wiremock.version>3.13.2</wiremock.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <spotless.version>3.11.0</spotless.version>
+        <google-java-format.version>1.35.0</google-java-format.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- The JUnit BOM, imported rather than pinned one artifact at a time: a test dependency
+                 that brings its OWN JUnit is how the platform ends up misaligned, and the launcher's
+                 answer to that is to discover no tests at all rather than to fail loudly. The BOM pins
+                 the whole family, jupiter and platform alike, under the one version. -->
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>net.simonovski</groupId>
+                <artifactId>payments-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <!-- The Jackson BOM, for the same reason as the JUnit one above and learned the same
+                 painful way: pinning `jackson-databind` ALONE while WireMock drags in its own
+                 `jackson-annotations` and `jackson-core` produced databind 2.22.2 against annotations
+                 2.20, and the first WireMock stub failed with
+                 `NoClassDefFoundError: com/fasterxml/jackson/annotation/JsonSerializeAs` — a class
+                 that exists in 2.22 and not in 2.20. Nearest-wins mediation cannot see that the two
+                 are one library; the BOM pins the whole family so they move together.
+
+                 It is `dependencyManagement`, so it constrains versions without adding anything to a
+                 classpath. Jackson is a TEST dependency only — WireMock's, and the independent reader
+                 the tests assert the wire with — so neither module resolves any Jackson at compile or
+                 runtime scope. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.assertj</groupId>
+                <artifactId>assertj-core</artifactId>
+                <version>${assertj.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.wiremock</groupId>
+                <artifactId>wiremock</artifactId>
+                <version>${wiremock.version}</version>
+                <scope>test</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.15.0</version>
+                    <configuration>
+                        <compilerArgs>
+                            <arg>-Xlint:all,-serial</arg>
+                        </compilerArgs>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.6</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.4.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.12.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>com.diffplug.spotless</groupId>
+                    <artifactId>spotless-maven-plugin</artifactId>
+                    <version>${spotless.version}</version>
+                </plugin>
+                <!--
+                    Runs the manual Bankart sim connector harness, and nothing else. Skipped everywhere by default so
+                    that `exec:java` across the reactor touches only payments-bankart, which opts in. It has no
+                    execution bound to a lifecycle phase, so `verify` and the publish build never invoke it.
+                -->
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>3.5.0</version>
+                    <configuration>
+                        <skip>true</skip>
+                        <!-- Required parameters are validated before `skip` is read; this one is never loaded. -->
+                        <mainClass>skipped</mainClass>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+
+        <plugins>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <configuration>
+                    <java>
+                        <googleJavaFormat>
+                            <version>${google-java-format.version}</version>
+                        </googleJavaFormat>
+                    </java>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>check</goal></goals>
+                        <phase>validate</phase>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals><goal>jar-no-fork</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals><goal>jar</goal></goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <doclint>none</doclint>
+                    <quiet>true</quiet>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <!-- Only the release workflow activates this: it signs every artifact with GPG and publishes the three to
+         Maven Central through the Central Portal, with the `central` server's credentials. -->
+    <profiles>
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>3.2.8</version>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals><goal>sign</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.12.0</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>true</autoPublish>
+                            <waitUntil>published</waitUntil>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

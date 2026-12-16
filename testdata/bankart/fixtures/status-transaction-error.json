@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "transactionStatus": "ERROR",
+  "uuid": "7f3c91e2a4d05b8e6c15",
+  "merchantTransactionId": "2026-03-14-0001",
+  "purchaseId": "20260314-7f3c91e2a4d05b8e6c15",
+  "transactionType": "DEBIT",
+  "paymentMethod": "Creditcard",
+  "amount": "9.99",
+  "currency": "EUR",
+  "errors": [
+    {
+      "message": "The payment was not completed.",
+      "code": "1234",
+      "adapterMessage": "Issuer declined.",
+      "adapterCode": "1000"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "result": "OK",
+  "uuid": "4a6e8c0b2d9f1e3a5c78",
+  "merchantTransactionId": "2026-03-14-0022",
+  "transactionType": "DEBIT",
+  "message": "Schedule stopped",
+  "scheduleData": {
+    "scheduleId": "SC-7d2f-41a0-9c6e-b815-03fa-5e27",
+    "scheduleStatus": "CANCELLED"
+  }
+}

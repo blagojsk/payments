@@ -1,0 +1,32 @@
+{
+  "result": "OK",
+  "uuid": "7f3c91e2a4d05b8e6c15",
+  "merchantTransactionId": "2026-03-14-0007",
+  "purchaseId": "20260321-7f3c91e2a4d05b8e6c15",
+  "transactionType": "DEBIT",
+  "paymentMethod": "DirectDebit",
+  "amount": "9.99",
+  "currency": "EUR",
+  "customer": {
+    "firstName": "Ana",
+    "lastName": "Petrova",
+    "emailVerified": "false"
+  },
+  "returnData": {
+    "_TYPE": "cardData",
+    "type": "visa",
+    "cardHolder": "Ana Petrova",
+    "expiryMonth": "12",
+    "expiryYear": "2022",
+    "binDigits": "41111111",
+    "firstSixDigits": "411111",
+    "lastFourDigits": "1111",
+    "fingerprint": "FEl7Wf9bNxbRsoKGMKIOMhR1YzAgLimQGdMhWIFcu9mz0Sx0jf9foOTZPkewic16uI5XUc4OdFoX4WhRoEFDcQ",
+    "threeDSecure": "OFF",
+    "binBrand": "VISA",
+    "binBank": "EXAMPLE NATIONAL BANK",
+    "binType": "",
+    "binLevel": "",
+    "binCountry": "US"
+  }
+}

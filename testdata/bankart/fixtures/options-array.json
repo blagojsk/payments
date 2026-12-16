@@ -1,0 +1,7 @@
+{
+  "success": true,
+  "options": [
+    { "key": "bank1", "value": "First Example Bank" },
+    { "key": "bank2", "value": "Second Example Bank" }
+  ]
+}
