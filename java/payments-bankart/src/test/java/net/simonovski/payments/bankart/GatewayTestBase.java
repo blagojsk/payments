@@ -8,16 +8,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import net.simonovski.payments.bankart.exception.BankartApiException;
 import net.simonovski.payments.bankart.signing.HmacSigner;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.extension.TestExecutionExceptionHandler;
 
 /**
  * A client pointed at a local stub of the gateway.
@@ -34,6 +32,8 @@ abstract class GatewayTestBase {
   protected static final String SHARED_SECRET = "test-shared-secret";
   protected static final String CONTENT_TYPE = "application/json; charset=utf-8";
 
+  @RegisterExtension final WhoAnswered whoAnswered = new WhoAnswered(() -> this.gateway.getPort());
+
   // Never the wildcard address: macOS can give a wildcard listener a port another process already
   // holds on 127.0.0.1, and that process then answers the client.
   @RegisterExtension
@@ -42,27 +42,21 @@ abstract class GatewayTestBase {
           .options(
               com.github.tomakehurst.wiremock.core.WireMockConfiguration.options()
                   .bindAddress("127.0.0.1")
-                  .dynamicPort())
+                  .dynamicPort()
+                  .extensions(whoAnswered))
           .build();
 
-  /** A failure names what this stub served, so an answer from any other server shows. */
-  @RegisterExtension
-  final TestExecutionExceptionHandler whoAnswered =
-      (context, failure) -> {
-        try {
-          failure.addSuppressed(new AssertionError(served() + received(failure)));
-        } catch (RuntimeException e) {
-          failure.addSuppressed(e);
-        }
-        throw failure;
-      };
-
   protected BankartClient client() {
-    return new BankartClient(signingConfig());
+    return client(signingConfig());
   }
 
   protected BankartClient unsignedClient() {
-    return new BankartClient(BankartConfig.of(baseUrl(), API_KEY, USERNAME, PASSWORD));
+    return client(BankartConfig.of(baseUrl(), API_KEY, USERNAME, PASSWORD));
+  }
+
+  protected BankartClient client(final BankartConfig config) {
+    HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    return new BankartClient(config, whoAnswered.noting(http), Clock.systemUTC());
   }
 
   protected BankartConfig signingConfig() {
@@ -127,22 +121,5 @@ abstract class GatewayTestBase {
     // to "UTF-8" on receipt. A raw-socket probe confirms java.net.http transmits the header
     // byte-for-byte as set, which is what the gateway will hash.
     assertThat(request.getHeader("Content-Type")).isEqualToIgnoringCase(CONTENT_TYPE);
-  }
-
-  private String served() {
-    return "The stub on port %d served %s"
-        .formatted(
-            gateway.getPort(),
-            gateway.getAllServeEvents().stream()
-                .map(e -> e.getRequest().getUrl() + " -> HTTP " + e.getResponse().getStatus())
-                .toList());
-  }
-
-  private static String received(final Throwable failure) {
-    return Stream.iterate(failure, Objects::nonNull, Throwable::getCause)
-        .filter(BankartApiException.class::isInstance)
-        .map(BankartApiException.class::cast)
-        .map(e -> "\nThe client received HTTP " + e.httpStatus() + ": " + e.rawBody())
-        .collect(Collectors.joining());
   }
 }
