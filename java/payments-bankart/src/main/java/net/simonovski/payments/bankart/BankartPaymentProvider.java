@@ -682,10 +682,9 @@ public final class BankartPaymentProvider implements PaymentProvider {
   /**
    * Everything Bankart-shaped stops here.
    *
-   * <p>{@link BankartTransportException} becomes an {@code outcomeUnknown} provider exception and
-   * nothing else does: it is the one case where the payment may already have gone through, and a
-   * caller that retried it would charge the buyer twice. Every other failure is a verdict the
-   * gateway actually stated.
+   * <p>{@link BankartTransportException}, and a {@link BankartApiException} whose {@code
+   * outcomeUnknown()} is true, become an {@code outcomeUnknown} provider exception: the payment may
+   * already have gone through, and a caller that retried it would charge the buyer twice.
    */
   private <T> T translating(final Supplier<T> call) {
     try {
@@ -699,7 +698,11 @@ public final class BankartPaymentProvider implements PaymentProvider {
           e.firstError().map(error -> String.valueOf(error.errorCode())).orElse(null));
     } catch (BankartApiException e) {
       throw new PaymentProviderException(
-          e.getMessage(), ID, String.valueOf(e.errorCode()), false, e);
+          e.getMessage(),
+          ID,
+          e.outcomeUnknown() ? null : String.valueOf(e.errorCode()),
+          e.outcomeUnknown(),
+          e);
     } catch (BankartException e) {
       throw new PaymentProviderException(e.getMessage(), ID, null, false, e);
     }

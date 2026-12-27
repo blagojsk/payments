@@ -369,7 +369,7 @@ class BankartPaymentProviderTest extends GatewayTestBase {
   }
 
   @Test
-  @DisplayName("a transport failure is the one case whose outcome is unknown")
+  @DisplayName("a transport failure leaves the outcome unknown")
   void aTransportFailureIsOutcomeUnknown() {
     gateway.stubFor(
         post(urlEqualTo(transactionPath("debit")))

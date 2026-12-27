@@ -49,7 +49,8 @@ public class PaymentProviderException extends PaymentException {
 
   /**
    * True when the request may have been processed despite the failure — a timeout, a dropped
-   * connection, an interruption. Recover by asking, never by repeating.
+   * connection, an interruption, a server error that states no verdict. Recover by asking, never by
+   * repeating.
    */
   public boolean outcomeUnknown() {
     return outcomeUnknown;

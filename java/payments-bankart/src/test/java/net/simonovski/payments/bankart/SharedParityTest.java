@@ -1,10 +1,13 @@
 package net.simonovski.payments.bankart;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +24,7 @@ import java.util.stream.Stream;
 import net.simonovski.payments.InboundWebhook;
 import net.simonovski.payments.Money;
 import net.simonovski.payments.PaymentIntent;
+import net.simonovski.payments.RefundRequest;
 import net.simonovski.payments.bankart.model.RedirectResult;
 import net.simonovski.payments.bankart.model.Schedule;
 import net.simonovski.payments.bankart.model.SchedulePeriodUnit;
@@ -31,6 +35,7 @@ import net.simonovski.payments.bankart.signing.BodyDigest;
 import net.simonovski.payments.event.PaymentEvent;
 import net.simonovski.payments.event.PaymentSucceeded;
 import net.simonovski.payments.event.UnknownEvent;
+import net.simonovski.payments.exception.PaymentDeclinedException;
 import net.simonovski.payments.exception.PaymentProviderException;
 import net.simonovski.payments.exception.WebhookVerificationException;
 import org.junit.jupiter.api.DynamicTest;
@@ -260,6 +265,63 @@ class SharedParityTest extends GatewayTestBase {
                                       .isEqualTo(c.at("/expect/outcomeUnknown").asBoolean()));
                     }))
         .toList();
+  }
+
+  @TestFactory
+  List<DynamicTest> aServerErrorIsAVerdictOnlyWhenTheGatewayStatesOne() {
+    return cases(parity.get("serverErrors"))
+        .flatMap(
+            c ->
+                cases(c.get("operations"))
+                    .map(
+                        operation ->
+                            DynamicTest.dynamicTest(
+                                operation.asText() + ": " + c.get("name").asText(),
+                                () -> assertServerError(operation.asText(), c))))
+        .toList();
+  }
+
+  private void assertServerError(final String operation, final JsonNode c) {
+    gateway.resetAll();
+    gateway.stubFor(
+        any(anyUrl())
+            .willReturn(
+                aResponse().withStatus(c.get("status").asInt()).withBody(c.get("body").asText())));
+    JsonNode expect = c.get("expect");
+    String code = expect.get("code").asText();
+    Throwable thrown = catchThrowable(() -> call(operation));
+    if (expect.get("thrown").asText().equals("declined")) {
+      assertThat(thrown)
+          .isInstanceOfSatisfying(
+              PaymentDeclinedException.class, e -> assertThat(e.declineCode()).isEqualTo(code));
+    } else {
+      assertThat(expect.get("thrown").asText()).isEqualTo("provider-error");
+      assertThat(thrown)
+          .isInstanceOfSatisfying(
+              PaymentProviderException.class,
+              e -> {
+                assertThat(e.outcomeUnknown()).isEqualTo(expect.get("outcomeUnknown").asBoolean());
+                assertThat(e.code()).isEqualTo(code.isEmpty() ? null : code);
+              });
+    }
+    onlyRequest();
+  }
+
+  private Object call(final String operation) {
+    return switch (operation) {
+      case "checkout" ->
+          provider()
+              .startCheckout(
+                  PaymentIntent.builder("order-1").amount(Money.of("9.99", "EUR")).build());
+      case "refund" ->
+          provider()
+              .refund(
+                  RefundRequest.partial("ref", Money.of("1.00", "EUR"))
+                      .withMerchantReference("refund-1"));
+      case "cancel" -> provider().cancelSubscription(SCHEDULE_ID, false);
+      case "reconcile" -> provider().reconcile(SCHEDULE_ID);
+      default -> throw new IllegalStateException("unknown operation " + operation);
+    };
   }
 
   private static SchedulePeriodUnit unit(final JsonNode node) {

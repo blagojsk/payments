@@ -1,6 +1,8 @@
 package net.simonovski.payments.bankart;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -11,17 +13,35 @@ import com.github.tomakehurst.wiremock.http.Fault;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.simonovski.payments.bankart.exception.BankartApiException;
 import net.simonovski.payments.bankart.exception.BankartException;
 import net.simonovski.payments.bankart.exception.BankartTransactionException;
 import net.simonovski.payments.bankart.exception.BankartTransportException;
+import net.simonovski.payments.bankart.model.CaptureRequest;
+import net.simonovski.payments.bankart.model.ContinueScheduleRequest;
+import net.simonovski.payments.bankart.model.DeregisterRequest;
+import net.simonovski.payments.bankart.model.IncrementalAuthorizationRequest;
+import net.simonovski.payments.bankart.model.OptionsRequest;
 import net.simonovski.payments.bankart.model.PaymentRequest;
+import net.simonovski.payments.bankart.model.PayoutRequest;
+import net.simonovski.payments.bankart.model.RefundRequest;
+import net.simonovski.payments.bankart.model.RegisterRequest;
 import net.simonovski.payments.bankart.model.ReturnType;
+import net.simonovski.payments.bankart.model.ScheduleStatus;
+import net.simonovski.payments.bankart.model.StartScheduleRequest;
 import net.simonovski.payments.bankart.model.StatusResponse;
 import net.simonovski.payments.bankart.model.TransactionResponse;
 import net.simonovski.payments.bankart.model.TransactionType;
+import net.simonovski.payments.bankart.model.UpdateScheduleRequest;
+import net.simonovski.payments.bankart.model.VoidRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The line this class holds is that a declined card and a broken integration are different events.
@@ -242,6 +262,95 @@ class BankartClientErrorsTest extends GatewayTestBase {
 
     assertThatExceptionOfType(BankartTransportException.class)
         .isThrownBy(() -> offline.debit(ANY_DEBIT));
+  }
+
+  static Stream<Arguments> everyOperation() {
+    BigDecimal one = new BigDecimal("1.00");
+    RegisterRequest register = RegisterRequest.builder("tx").build();
+    return Stream.of(
+        operation("debit", c -> c.debit(ANY_DEBIT)),
+        operation("preauthorize", c -> c.preauthorize(ANY_DEBIT)),
+        operation("capture", c -> c.capture(CaptureRequest.of("tx", "ref", one, "EUR"))),
+        operation("void", c -> c.voidTransaction(VoidRequest.of("tx", "ref"))),
+        operation("refund", c -> c.refund(RefundRequest.of("tx", "ref", one, "EUR"))),
+        operation("payout", c -> c.payout(PayoutRequest.toReference("tx", "ref", one, "EUR"))),
+        operation(
+            "incrementalAuthorization",
+            c ->
+                c.incrementalAuthorization(
+                    IncrementalAuthorizationRequest.of("tx", "ref", one, "EUR"))),
+        operation("register", c -> c.register(register)),
+        operation("deregister", c -> c.deregister(DeregisterRequest.of("tx", "ref"))),
+        operation(
+            "startSchedule", c -> c.startSchedule(StartScheduleRequest.builder("reg").build())),
+        operation(
+            "updateSchedule", c -> c.updateSchedule("sc", UpdateScheduleRequest.ofAmount(one))),
+        operation("pauseSchedule", c -> c.pauseSchedule("sc")),
+        operation(
+            "continueSchedule",
+            c -> c.continueSchedule("sc", ContinueScheduleRequest.at("2026-04-14T01:00:00+00:00"))),
+        operation("cancelSchedule", c -> c.cancelSchedule("sc")),
+        operation("showSchedule", c -> c.showSchedule("sc")),
+        operation("statusByUuid", c -> c.statusByUuid("u")),
+        operation("statusByMerchantTransactionId", c -> c.statusByMerchantTransactionId("order-1")),
+        operation("options", c -> c.options("bankList", OptionsRequest.empty())));
+  }
+
+  private static Arguments operation(final String name, final Consumer<BankartClient> call) {
+    return Arguments.of(name, call);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("everyOperation")
+  @DisplayName("a server error that states no verdict leaves the outcome unknown")
+  void aServerErrorWithoutAVerdictIsUnknown(final String name, final Consumer<BankartClient> call) {
+    Map.of(
+            503, "{\"message\":\"Service Unavailable\",\"status\":\"503\"}",
+            504, "<html>Gateway Time-out</html>")
+        .forEach(
+            (status, body) -> {
+              answerEverythingWith(status, body);
+              assertThatExceptionOfType(BankartApiException.class)
+                  .as("%s under HTTP %d", name, status)
+                  .isThrownBy(() -> call.accept(client()))
+                  .satisfies(
+                      e -> {
+                        assertThat(e.outcomeUnknown()).isTrue();
+                        assertThat(e.httpStatus()).isEqualTo(status);
+                        assertThat(e.rawBody()).isEqualTo(body);
+                      });
+            });
+  }
+
+  @Test
+  @DisplayName("an answer the gateway states under a server error is still that answer")
+  void aStatedAnswerUnderAServerErrorIsKept() {
+    answerEverythingWith(500, "{\"success\":true,\"uuid\":\"u\",\"returnType\":\"FINISHED\"}");
+    assertThat(client().debit(ANY_DEBIT).returnType()).isEqualTo(ReturnType.FINISHED);
+    answerEverythingWith(500, Fixtures.load("status-transaction-error.json"));
+    assertThat(client().statusByUuid("u").transactionStatus()).isEqualTo("ERROR");
+    answerEverythingWith(500, Fixtures.load("schedule-cancelled.json"));
+    assertThat(client().cancelSchedule("sc").newStatus()).isEqualTo(ScheduleStatus.CANCELLED);
+    answerEverythingWith(500, Fixtures.load("options-error.json"));
+    assertThat(client().options("x", OptionsRequest.empty()).success()).isFalse();
+  }
+
+  @Test
+  @DisplayName("a refusal below 500 is known, whatever its body")
+  void aRefusalBelow500IsKnown() {
+    Map.of(401, "Unauthorized", 404, "", 429, "<html>slow down</html>")
+        .forEach(
+            (status, body) -> {
+              answerEverythingWith(status, body);
+              assertThatExceptionOfType(BankartApiException.class)
+                  .isThrownBy(() -> client().debit(ANY_DEBIT))
+                  .satisfies(e -> assertThat(e.outcomeUnknown()).isFalse());
+            });
+  }
+
+  private void answerEverythingWith(final int status, final String body) {
+    gateway.resetAll();
+    gateway.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(status).withBody(body)));
   }
 
   @Test
