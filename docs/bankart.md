@@ -122,7 +122,7 @@ The gateway answers a real refusal with HTTP 500 (`errorCode` 1004, above), and 
 an answer is the gateway's verdict only when its body can be read and names either:
 
 - the field that carries that call's result: `returnType` for a transaction, `newStatus` for a schedule,
-  `transactionStatus` for a status lookup, `success` for `/options`; or
+  `transactionStatus` for a status lookup, `success` for `/options`, as text that is not blank or as a boolean; or
 - an `errorCode` that is a number other than zero, without `success` being true.
 
 A verdict keeps the meaning it has under any other status. Everything else (an empty body, HTML, JSON of another shape,

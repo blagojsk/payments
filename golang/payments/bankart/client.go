@@ -396,8 +396,13 @@ func isServerError(status int) bool { return status >= 500 }
 // it. The status cannot decide: the gateway refuses a bad signature with HTTP 500 and errorCode 1004. An errorCode
 // that is zero, not a number, or sent with success true is no refusal of the gateway's.
 func statesVerdict(o *jsonx.Object, verdict string) bool {
-	if getValue(o, verdict) != nil {
+	switch value := getValue(o, verdict).(type) {
+	case bool:
 		return true
+	case string:
+		if strings.TrimSpace(value) != "" {
+			return true
+		}
 	}
 	code, err := payments.ParseDecimal(strings.TrimSpace(lenientText(getValue(o, "errorCode"))))
 	return err == nil && !code.IsZero() && !claimsSuccess(o)

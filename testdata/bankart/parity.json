@@ -377,6 +377,50 @@
       }
     },
     {
+      "name": "a 503 whose result fields are null",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"returnType\":null,\"newStatus\":null,\"errorCode\":null}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 whose result fields are blank",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"returnType\":\" \",\"newStatus\":\"\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 whose result fields are not text",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"returnType\":{\"a\":1},\"newStatus\":7}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 whose errorCode is a number sent as text",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"Invalid Date header\",\"errorCode\":\"1004\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1004"
+      }
+    },
+    {
       "name": "a 503 that names a returnType but cannot be read",
       "operations": ["checkout", "refund", "cancel", "reconcile"],
       "status": 503,
