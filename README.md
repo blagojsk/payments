@@ -196,16 +196,17 @@ needs cancellation reaches below the SPI to `bankart.Client`, whose methods all 
 | Situation | Result |
 |---|---|
 | The instrument declined | `*payments.DeclinedError` — tell the buyer; `DeclineCode` is what to branch on |
-| Request rejected, unauthorised, rate-limited, provider 5xx | `*payments.ProviderError`, `OutcomeUnknown == false` — safe to correct and retry |
-| **Timeout, dropped connection** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
+| Request rejected, unauthorised, rate-limited | `*payments.ProviderError`, `OutcomeUnknown == false` — safe to correct and retry |
+| **Timeout, dropped connection, a provider 5xx that states no verdict** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
 | A webhook did not authenticate | `*payments.WebhookVerificationError`; `Reason` names which component failed |
 | An operation the provider does not declare | `*payments.UnsupportedCapabilityError` |
 | A Bankart card decline arriving as `returnType: ERROR` on the low-level client | returned as a `bankart.TransactionResponse` — a business outcome, not an error. Through the SPI the same decline is a `*payments.DeclinedError` |
 
 Everything above matches `payments.ErrPayment` with `errors.Is`, so one check covers the lot; `errors.As` reaches
 the concrete type. Each adapter's own client stays public below the SPI with its own richer errors, all matching
-that adapter's sentinel (`bankart.ErrBankart`): `*bankart.APIError` (the gateway refused the call; it carries
-`ErrorCode`, `HTTPStatus` and the raw body), `*bankart.TransportError` (no verdict was received),
+that adapter's sentinel (`bankart.ErrBankart`): `*bankart.APIError` (the gateway refused the call, or answered a
+server error with no verdict, which sets `OutcomeUnknown`; it carries `ErrorCode`, `HTTPStatus` and the raw body),
+`*bankart.TransportError` (no verdict was received),
 `*bankart.TransactionFailedError`, `*bankart.SignatureError`, `*bankart.NotificationError`. Reaching for the
 client means accepting those too.
 
@@ -260,7 +261,7 @@ func debitAndReport(ctx context.Context, client *bankart.Client) (string, error)
 	var api *bankart.APIError
 	var transport *bankart.TransportError
 	switch {
-	case errors.As(err, &transport):
+	case errors.As(err, &transport), errors.As(err, &api) && api.OutcomeUnknown:
 		return "outcome unknown: look it up by merchant transaction id", nil
 	case errors.As(err, &api):
 		return fmt.Sprintf("rejected, HTTP %d, code %d", api.HTTPStatus, api.ErrorCode), nil

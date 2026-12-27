@@ -115,6 +115,31 @@ The general error body, `{"success": false, "errorMessage": ..., "errorCode": ..
 status and the specification gives no status for it, so the status is passed through. A rate-limited lookup (429, with
 `errorCode` 1009) is thereby told from a rejected request, and an unreadable response under 503 reports 503.
 
+### A server error is a verdict only when the gateway states one
+
+The gateway answers a real refusal with HTTP 500 (`errorCode` 1004, above), and whatever stands in front of it answers
+502, 503 or 504 while the payment may have gone through. So the status alone decides nothing. Under HTTP 500 and above,
+an answer is the gateway's verdict only when its body can be read and names either:
+
+- the field that carries that call's result: `returnType` for a transaction, `newStatus` for a schedule,
+  `transactionStatus` for a status lookup, `success` for `/options`; or
+- an `errorCode` that is a number other than zero, without `success` being true.
+
+A verdict keeps the meaning it has under any other status. Everything else (an empty body, HTML, JSON of another shape,
+`{"success": false}` with no code) is an unknown outcome, for every call:
+
+- the client raises `BankartApiException` (Go: `*bankart.APIError`) with `outcomeUnknown()` true, and its HTTP status
+  and raw body kept;
+- the provider raises `PaymentProviderException` (Go: `*payments.ProviderError`) with `outcomeUnknown()` true and no
+  code, never `PaymentDeclinedException`.
+
+**A lookup follows the same rule** (`statusByUuid`, `statusByMerchantTransactionId`, `showSchedule`, `reconcile`),
+though it moves no money. It is what a caller asks after an unknown outcome: a failed lookup reported as a stated
+refusal reads as "the payment does not exist", and the caller pays again. Unknown means the question is still open:
+ask again later, within the rate limit. A lookup that got no answer at all is unknown for the same reason.
+
+Below 500 nothing changes: a 401 or a 429 refused the request, whatever its body.
+
 ## Test access and the sim connector
 
 - **Access is not self-service.** Per Bankart's merchant onboarding guide (§3.1, §4.1 to 4.2) the merchant signs a

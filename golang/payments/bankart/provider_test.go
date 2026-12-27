@@ -826,7 +826,7 @@ func TestPVCheckoutErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("a transport failure is the one case whose outcome is unknown", func(t *testing.T) {
+	t.Run("a transport failure leaves the outcome unknown", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stubReset(http.MethodPost, pvTransactionPath("debit"))
 
@@ -840,14 +840,14 @@ func TestPVCheckoutErrors(t *testing.T) {
 		pvAs[*bankart.TransportError](t, err)
 	})
 
-	t.Run("a gateway that answers something other than JSON is a provider error, not a panic", func(t *testing.T) {
+	t.Run("a 502 that is not JSON is a provider error whose outcome is unknown", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stub(http.MethodPost, pvTransactionPath("debit"), http.StatusBadGateway, "<html>Bad gateway</html>")
 
 		_, err := pvProvider(t, g).StartCheckout(pvPlain(t, "order-1", "1.00"))
 
 		failure := pvPaymentFailure[*payments.ProviderError](t, err)
-		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, false)
+		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, true)
 		api := pvAs[*bankart.APIError](t, err)
 		pvAssertEqual(t, "http status", api.HTTPStatus, http.StatusBadGateway)
 	})
@@ -1617,14 +1617,14 @@ func TestPVReconcile(t *testing.T) {
 		}
 	})
 
-	t.Run("an answer that is not JSON is a provider error", func(t *testing.T) {
+	t.Run("a 503 that is not JSON leaves the schedule's state unknown", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stub(http.MethodGet, pvSchedulePath(pvScheduleID, "get"), http.StatusServiceUnavailable, "maintenance")
 
 		_, err := pvProvider(t, g).Reconcile(pvScheduleID)
 
 		failure := pvPaymentFailure[*payments.ProviderError](t, err)
-		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, false)
+		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, true)
 		pvAssertEqual(t, "http status", pvAs[*bankart.APIError](t, err).HTTPStatus, http.StatusServiceUnavailable)
 	})
 

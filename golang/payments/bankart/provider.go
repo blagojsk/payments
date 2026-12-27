@@ -642,10 +642,10 @@ func (p *PaymentProvider) Refund(request payments.RefundRequest) (payments.Refun
 
 // translating is where everything Bankart-shaped stops.
 //
-// A [*TransportError] becomes an OutcomeUnknown provider error and nothing else does: it is the one case where the
-// payment may already have gone through, and a caller that retried it would charge the buyer twice. Every other
-// failure is a verdict the gateway actually stated. An error that is not Bankart's own (a request the library
-// refused to build) passes through untouched, as the Java IllegalArgumentException did.
+// A [*TransportError], and an [*APIError] whose OutcomeUnknown is set, become an OutcomeUnknown provider error: the
+// payment may already have gone through, and a caller that retried it would charge the buyer twice. An error that is
+// not Bankart's own (a request the library refused to build) passes through untouched, as the Java
+// IllegalArgumentException did.
 func translating[T any](call func() (T, error)) (T, error) {
 	value, err := call()
 	if err == nil {
@@ -664,6 +664,8 @@ func translating[T any](call func() (T, error)) (T, error) {
 			code = strconv.Itoa(first.ErrorCode)
 		}
 		return zero, &payments.DeclinedError{Message: failed.Error(), Provider: ID, DeclineCode: code}
+	case errors.As(err, &api) && api.OutcomeUnknown:
+		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, OutcomeUnknown: true, Cause: err}
 	case errors.As(err, &api):
 		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, Code: strconv.Itoa(api.ErrorCode), Cause: err}
 	case errors.Is(err, ErrBankart):

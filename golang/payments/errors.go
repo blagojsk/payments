@@ -78,8 +78,8 @@ type ProviderError struct {
 	Provider string
 	// Code is the provider's code for the refusal; empty when it gave none.
 	Code string
-	// OutcomeUnknown is true when no verdict was received (connection failure, timeout), which is not the
-	// same as failed. The recovery is a status lookup, not a blind retry.
+	// OutcomeUnknown is true when no verdict was received (connection failure, timeout, a server error that states
+	// none), which is not the same as failed. The recovery is a status lookup, not a blind retry.
 	OutcomeUnknown bool
 	Cause          error
 }

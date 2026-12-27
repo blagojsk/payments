@@ -386,7 +386,7 @@ func debitAndReport(ctx context.Context, client *bankart.Client) (string, error)
 	var api *bankart.APIError
 	var transport *bankart.TransportError
 	switch {
-	case errors.As(err, &transport):
+	case errors.As(err, &transport), errors.As(err, &api) && api.OutcomeUnknown:
 		return "outcome unknown: look it up by merchant transaction id", nil
 	case errors.As(err, &api):
 		return fmt.Sprintf("rejected, HTTP %d, code %d", api.HTTPStatus, api.ErrorCode), nil

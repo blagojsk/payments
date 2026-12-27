@@ -75,6 +75,17 @@ type parityFile struct {
 			} `json:"expect"`
 		} `json:"checkouts"`
 	} `json:"redirects"`
+	ServerErrors []struct {
+		Name       string   `json:"name"`
+		Operations []string `json:"operations"`
+		Status     int      `json:"status"`
+		Body       string   `json:"body"`
+		Expect     struct {
+			Thrown         string `json:"thrown"`
+			OutcomeUnknown bool   `json:"outcomeUnknown"`
+			Code           string `json:"code"`
+		} `json:"expect"`
+	} `json:"serverErrors"`
 }
 
 func loadParity(t *testing.T) parityFile {
@@ -238,4 +249,53 @@ func TestParityCasesSharedWithJava(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("a server error is a verdict only when the gateway states one", func(t *testing.T) {
+		for _, c := range file.ServerErrors {
+			for _, operation := range c.Operations {
+				t.Run(operation+": "+c.Name, func(t *testing.T) {
+					err := parityCall(t, operation, c.Status, c.Body)
+
+					switch c.Expect.Thrown {
+					case "declined":
+						declined := pvPaymentFailure[*payments.DeclinedError](t, err)
+						pvAssertEqual(t, "declineCode", declined.DeclineCode, c.Expect.Code)
+					case "provider-error":
+						failure := pvPaymentFailure[*payments.ProviderError](t, err)
+						pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, c.Expect.OutcomeUnknown)
+						pvAssertEqual(t, "code", failure.Code, c.Expect.Code)
+					default:
+						t.Fatalf("unknown expectation %q", c.Expect.Thrown)
+					}
+				})
+			}
+		}
+	})
+}
+
+// parityCall runs one SPI operation against a gateway that answers it with status and body.
+func parityCall(t *testing.T, operation string, status int, body string) error {
+	t.Helper()
+	g := pvNewGateway(t)
+	provider := pvProvider(t, g)
+	var err error
+	switch operation {
+	case "checkout":
+		g.stub(http.MethodPost, pvTransactionPath("debit"), status, body)
+		_, err = provider.StartCheckout(pvPlain(t, "order-1", "9.99"))
+	case "refund":
+		g.stub(http.MethodPost, pvTransactionPath("refund"), status, body)
+		request := clMust(payments.PartialRefund("ref", pvMoney(t, "1.00", "EUR"))).WithMerchantReference("refund-1")
+		_, err = provider.Refund(request)
+	case "cancel":
+		g.stub(http.MethodPost, pvSchedulePath(pvScheduleID, "cancel"), status, body)
+		_, err = provider.CancelSubscription(pvScheduleID, false)
+	case "reconcile":
+		g.stub(http.MethodGet, pvSchedulePath(pvScheduleID, "get"), status, body)
+		_, err = provider.Reconcile(pvScheduleID)
+	default:
+		t.Fatalf("unknown operation %q", operation)
+	}
+	g.only(t)
+	return err
 }
