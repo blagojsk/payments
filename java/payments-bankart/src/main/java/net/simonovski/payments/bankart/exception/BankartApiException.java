@@ -2,7 +2,7 @@ package net.simonovski.payments.bankart.exception;
 
 /**
  * A general gateway error: the request itself was refused rather than a payment declined, or, with
- * {@link #outcomeUnknown()} true, a server error said nothing about it.
+ * {@link #outcomeUnknown()} true, the answer said nothing about it.
  *
  * <p>The documented shape is {@code {"success": false, "errorMessage": ..., "errorCode": ...}}, and
  * covers authentication failures, a bad signature (1004), validation errors (1002) and rate
@@ -53,8 +53,9 @@ public class BankartApiException extends BankartException {
   }
 
   /**
-   * True for a server error (HTTP 500 and above) that states no verdict of the gateway's: the
-   * request may have been processed. Look the transaction up; never repeat the call blind.
+   * True for a server error (HTTP 500 and above) that states no verdict of the gateway's, and for
+   * an answer that cannot be read under any status but a 4xx: the request may have been processed.
+   * Look the transaction up; never repeat the call blind.
    */
   public boolean outcomeUnknown() {
     return outcomeUnknown;

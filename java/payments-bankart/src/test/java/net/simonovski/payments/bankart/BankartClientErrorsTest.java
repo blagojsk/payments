@@ -336,8 +336,22 @@ class BankartClientErrorsTest extends GatewayTestBase {
   }
 
   @Test
-  @DisplayName("a refusal below 500 is known, whatever its body")
-  void aRefusalBelow500IsKnown() {
+  @DisplayName("an unknown outcome still carries the code the answer named")
+  void anUnknownOutcomeKeepsItsCode() {
+    answerEverythingWith(500, "{\"success\":false,\"errorCode\":1000}");
+
+    assertThatExceptionOfType(BankartApiException.class)
+        .isThrownBy(() -> client().debit(ANY_DEBIT))
+        .satisfies(
+            e -> {
+              assertThat(e.outcomeUnknown()).isTrue();
+              assertThat(e.errorCode()).isEqualTo(1000);
+            });
+  }
+
+  @Test
+  @DisplayName("a 4xx refusal is known, whatever its body")
+  void a4xxRefusalIsKnown() {
     Map.of(401, "Unauthorized", 404, "", 429, "<html>slow down</html>")
         .forEach(
             (status, body) -> {

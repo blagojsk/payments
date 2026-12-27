@@ -1,7 +1,6 @@
 package net.simonovski.payments.bankart;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -11,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import net.simonovski.payments.bankart.exception.BankartApiException;
 import net.simonovski.payments.bankart.exception.BankartException;
@@ -49,7 +49,7 @@ import net.simonovski.payments.internal.Text;
  * A declined card is an outcome, not a failure of the call: the operation methods return a {@link
  * TransactionResponse} with {@code returnType = ERROR} and let the caller decide. What does throw
  * is everything the caller got wrong or cannot proceed past — a rejected signature, invalid request
- * data, a server error that states no verdict ({@link BankartApiException#outcomeUnknown()}), a
+ * data, an answer that states no verdict ({@link BankartApiException#outcomeUnknown()}), a
  * transport failure ({@link BankartTransportException}), or a convenience method whose promised
  * shape did not arrive ({@link #startCheckout}).
  */
@@ -70,6 +70,12 @@ public final class BankartClient {
   private static final String SCHEDULE_VERDICT = "newStatus";
   private static final String STATUS_VERDICT = "transactionStatus";
   private static final String OPTIONS_VERDICT = "success";
+
+  /**
+   * The general error codes known to mean that nothing was processed. A duplicate transaction
+   * (3004) is not one: the first of the two may have gone through.
+   */
+  private static final Set<Integer> REFUSALS = Set.of(1002, 1004, 1009, 7040, 7070, 8001);
 
   private final BankartConfig config;
   private final HttpClient httpClient;
@@ -359,7 +365,7 @@ public final class BankartClient {
     }
 
     String body = response.body();
-    boolean unknown = isServerError(response.statusCode());
+    boolean unknown = mayHaveProcessed(response.statusCode());
     if (Text.isBlank(body)) {
       throw new BankartApiException(
           "Gateway returned a non-JSON body", 0, response.statusCode(), body, unknown);
@@ -381,10 +387,10 @@ public final class BankartClient {
     }
     @SuppressWarnings("unchecked")
     Map<String, Object> json = (Map<String, Object>) parsed;
-    if (unknown && !statesVerdict(json, verdict)) {
+    if (isServerError(response.statusCode()) && !statesVerdict(json, verdict)) {
       throw new BankartApiException(
           "Gateway answered HTTP " + response.statusCode() + " without a verdict",
-          0,
+          lenientInt(json.get("errorCode")),
           response.statusCode(),
           body,
           true);
@@ -397,22 +403,29 @@ public final class BankartClient {
   }
 
   /**
+   * Whether an unreadable answer leaves the outcome open. Only a 4xx says that the request was
+   * refused.
+   */
+  private static boolean mayHaveProcessed(final int status) {
+    return status < 400 || isServerError(status);
+  }
+
+  /**
    * Tells the gateway's own answer under a server error from one written by whatever stands in
    * front of it. The status cannot decide: the gateway refuses a bad signature with HTTP 500 and
-   * {@code errorCode} 1004. An {@code errorCode} that is zero, not a number, or sent with {@code
-   * success} true is no refusal of the gateway's.
+   * {@code errorCode} 1004.
    */
   private static boolean statesVerdict(final Map<String, Object> json, final String verdict) {
-    Object value = json.get(verdict);
-    if (value instanceof Boolean || value instanceof String text && !Text.isBlank(text)) {
-      return true;
-    }
-    try {
-      BigDecimal code = new BigDecimal(Text.trim(String.valueOf(json.get("errorCode"))));
-      return code.signum() != 0 && !claimsSuccess(json);
-    } catch (NumberFormatException e) {
-      return false;
-    }
+    return namesResult(json, verdict)
+        || !claimsSuccess(json) && REFUSALS.contains(lenientInt(json.get("errorCode")));
+  }
+
+  private static boolean namesResult(final Map<String, Object> json, final String field) {
+    return switch (json.get(field)) {
+      case Boolean ignored -> field.equals(OPTIONS_VERDICT);
+      case String text -> !Text.isBlank(text);
+      case null, default -> false;
+    };
   }
 
   private static boolean claimsSuccess(final Map<String, Object> json) {
@@ -429,7 +442,7 @@ public final class BankartClient {
    */
   private void raiseIfGeneralError(final Reply reply) {
     Map<String, Object> json = reply.json();
-    if (json.get("returnType") != null || json.get("errorCode") == null) {
+    if (namesResult(json, TRANSACTION_VERDICT) || json.get("errorCode") == null) {
       return;
     }
     if (!claimsSuccess(json)) {
@@ -459,7 +472,7 @@ public final class BankartClient {
           0,
           reply.status(),
           reply.body(),
-          isServerError(reply.status()));
+          mayHaveProcessed(reply.status()));
     }
   }
 

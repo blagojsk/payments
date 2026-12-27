@@ -268,8 +268,8 @@ class SharedParityTest extends GatewayTestBase {
   }
 
   @TestFactory
-  List<DynamicTest> aServerErrorIsAVerdictOnlyWhenTheGatewayStatesOne() {
-    return cases(parity.get("serverErrors"))
+  List<DynamicTest> anAnswerIsAVerdictOnlyWhenTheGatewayStatesOne() {
+    return cases(parity.get("verdicts"))
         .flatMap(
             c ->
                 cases(c.get("operations"))
@@ -277,11 +277,11 @@ class SharedParityTest extends GatewayTestBase {
                         operation ->
                             DynamicTest.dynamicTest(
                                 operation.asText() + ": " + c.get("name").asText(),
-                                () -> assertServerError(operation.asText(), c))))
+                                () -> assertVerdict(operation.asText(), c))))
         .toList();
   }
 
-  private void assertServerError(final String operation, final JsonNode c) {
+  private void assertVerdict(final String operation, final JsonNode c) {
     gateway.resetAll();
     gateway.stubFor(
         any(anyUrl())
