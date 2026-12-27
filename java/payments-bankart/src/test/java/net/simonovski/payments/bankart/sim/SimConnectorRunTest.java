@@ -209,6 +209,22 @@ class SimConnectorRunTest {
   }
 
   @Test
+  @DisplayName("a server error that states no verdict is not printed as a refusal")
+  void aServerErrorWithoutAVerdictIsNotARefusal() {
+    GATEWAY.stubFor(
+        post(urlEqualTo("/api/v3/transaction/" + API_KEY + "/debit"))
+            .willReturn(aResponse().withStatus(503).withBody("<html>down</html>")));
+
+    int code = run(environment(), "debit");
+
+    assertThat(code).isZero();
+    assertThat(stdout())
+        .contains("no verdict   HTTP 503, outcome unknown: ")
+        .contains("raw body     <html>down</html>")
+        .doesNotContain("refused");
+  }
+
+  @Test
   @DisplayName("status asks twice, signed and then unsigned")
   void statusIsSignedThenUnsigned() {
     GATEWAY.stubFor(

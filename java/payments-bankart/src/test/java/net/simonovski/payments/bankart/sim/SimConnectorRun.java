@@ -286,12 +286,14 @@ public final class SimConnectorRun {
       call.run();
     } catch (BankartApiException e) {
       out.println(
-          "refused      HTTP "
-              + e.httpStatus()
-              + ", errorCode "
-              + e.errorCode()
-              + ": "
-              + e.getMessage());
+          e.outcomeUnknown()
+              ? "no verdict   HTTP " + e.httpStatus() + ", outcome unknown: " + e.getMessage()
+              : "refused      HTTP "
+                  + e.httpStatus()
+                  + ", errorCode "
+                  + e.errorCode()
+                  + ": "
+                  + e.getMessage());
       out.println("raw body     " + e.rawBody());
     } catch (BankartException e) {
       out.println("failed       " + e.getClass().getSimpleName() + ": " + e.getMessage());

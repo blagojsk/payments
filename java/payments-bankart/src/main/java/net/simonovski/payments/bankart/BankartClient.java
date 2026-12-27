@@ -403,7 +403,8 @@ public final class BankartClient {
    * success} true is no refusal of the gateway's.
    */
   private static boolean statesVerdict(final Map<String, Object> json, final String verdict) {
-    if (json.get(verdict) != null) {
+    Object value = json.get(verdict);
+    if (value instanceof Boolean || value instanceof String text && !Text.isBlank(text)) {
       return true;
     }
     try {
