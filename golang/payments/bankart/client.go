@@ -381,11 +381,12 @@ func (c *Client) send(ctx context.Context, method, path, body, verdict string) (
 	if !ok {
 		return reply{}, &APIError{Message: "Gateway returned a non-JSON body", HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: unknown}
 	}
-	if isServerError(response.StatusCode) && !statesVerdict(object, verdict) {
+	if !statesVerdict(response.StatusCode, object, verdict) {
+		message := "Gateway answered HTTP " + strconv.Itoa(response.StatusCode) + " without a verdict"
 		return reply{}, &APIError{
-			Message:    "Gateway answered HTTP " + strconv.Itoa(response.StatusCode) + " without a verdict",
+			Message:    errorMessage(object, message),
 			ErrorCode:  lenientInt(getValue(object, "errorCode")),
-			HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: true,
+			HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: unknown,
 		}
 	}
 	return reply{status: response.StatusCode, json: object, body: text}, nil
@@ -393,14 +394,21 @@ func (c *Client) send(ctx context.Context, method, path, body, verdict string) (
 
 func isServerError(status int) bool { return status >= 500 }
 
-// mayHaveProcessed reports whether an unreadable answer leaves the outcome open. Only a 4xx says that the request was
-// refused.
+// mayHaveProcessed reports whether an answer without a verdict leaves the outcome open. Only a 4xx says by itself that
+// the request was refused.
 func mayHaveProcessed(status int) bool { return status < 400 || isServerError(status) }
 
-// statesVerdict tells the gateway's own answer under a server error from one written by whatever stands in front of
-// it. The status cannot decide: the gateway refuses a bad signature with HTTP 500 and errorCode 1004.
-func statesVerdict(o *jsonx.Object, verdict string) bool {
-	return namesResult(o, verdict) || !claimsSuccess(o) && isRefusal(lenientInt(getValue(o, "errorCode")))
+// statesVerdict tells the gateway's own answer from one written by whatever stands in front of it. The status cannot
+// decide: the gateway refuses a bad signature with HTTP 500 and errorCode 1004.
+func statesVerdict(status int, o *jsonx.Object, verdict string) bool {
+	if namesResult(o, verdict) {
+		return true
+	}
+	code := lenientInt(getValue(o, "errorCode"))
+	if isServerError(status) {
+		return isRefusal(code) && !claimsSuccess(o)
+	}
+	return code != 0 || claimsSuccess(o)
 }
 
 func namesResult(o *jsonx.Object, field string) bool {
@@ -413,8 +421,10 @@ func namesResult(o *jsonx.Object, field string) bool {
 	return false
 }
 
-// isRefusal holds the general error codes known to mean that nothing was processed. A duplicate transaction (3004) is
-// not one: the first of the two may have gone through.
+// duplicateTransaction refuses a transaction ID the gateway already has: the first of the two may have gone through.
+const duplicateTransaction = 3004
+
+// isRefusal holds the general error codes known to mean that nothing was processed.
 func isRefusal(errorCode int) bool {
 	switch errorCode {
 	case 1002, 1004, 1009, 7040, 7070, 8001:
@@ -445,11 +455,19 @@ func raiseIfGeneralError(r reply) error {
 	if claimsSuccess(r.json) {
 		return nil
 	}
-	message := "Gateway rejected the request"
-	if text, ok := getValue(r.json, "errorMessage").(string); ok {
-		message = text
+	code := lenientInt(errorCode)
+	return &APIError{
+		Message:   errorMessage(r.json, "Gateway rejected the request"),
+		ErrorCode: code, HTTPStatus: r.status, RawBody: r.body,
+		OutcomeUnknown: code == duplicateTransaction,
 	}
-	return &APIError{Message: message, ErrorCode: lenientInt(errorCode), HTTPStatus: r.status, RawBody: r.body}
+}
+
+func errorMessage(o *jsonx.Object, fallback string) string {
+	if text, ok := getValue(o, "errorMessage").(string); ok {
+		return text
+	}
+	return fallback
 }
 
 func claimsSuccess(o *jsonx.Object) bool {
@@ -476,18 +494,18 @@ func lenientText(v any) string {
 	return ""
 }
 
-// lenientInt is BigDecimal(text).intValue(): the integer part, or 0 for anything that is not a number.
+// lenientInt is the integer part, or 0 for anything that is not a 32-bit number.
 func lenientInt(v any) int {
 	d, err := payments.ParseDecimal(strings.TrimSpace(lenientText(v)))
 	if err != nil {
 		return 0
 	}
 	whole, _, _ := strings.Cut(d.String(), ".")
-	n, err := strconv.Atoi(whole)
+	n, err := strconv.ParseInt(whole, 10, 32)
 	if err != nil {
 		return 0
 	}
-	return n
+	return int(n)
 }
 
 func convert[T any](r reply, read func(*jsonx.Object) (T, error)) (T, error) {

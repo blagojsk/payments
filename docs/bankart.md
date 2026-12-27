@@ -119,27 +119,29 @@ status and the specification gives no status for it, so the status is passed thr
 
 The gateway answers a real refusal with HTTP 500 (`errorCode` 1004, above), and its published material says nothing
 about answers of HTTP 500 and above. A proxy in front of any service can also answer for it, while the payment went
-through. So the status alone decides nothing. Under HTTP 500 and above, an answer is the gateway's verdict only when its
-body can be read and names either:
+through. So the status alone never makes an answer the gateway's verdict. It is one only when its body can be read and
+says one of these:
 
-- the field that carries that call's result, as text that is not blank: `returnType` for a transaction, `newStatus` for
-  a schedule, `transactionStatus` for a status lookup; for `/options` the field is `success`, a boolean; or
-- without `success` being true, an `errorCode` known to mean that nothing was processed: 1002 (validation), 1004
-  (signature), 1009 (rate limit), 7040 and 7070 (schedule), 8001 (no such transaction). No other code counts, because
-  the published material defines no list. 3004, a duplicate transaction, is left out on purpose: the first of the two
-  may have gone through, and looking it up is the right next step.
+- **the call's result**, as text that is not blank: `returnType` for a transaction, `newStatus` for a schedule,
+  `transactionStatus` for a status lookup. For `/options` it is `success`, a boolean.
+- **an `errorCode`, without `success` being true.** Below HTTP 500 any number other than zero counts. Under HTTP 500 and
+  above only the codes known to mean that nothing was processed do: 1002 (validation), 1004 (signature), 1009 (rate
+  limit), 7040 and 7070 (schedule), 8001 (no such transaction). The published material defines no list of codes, so any
+  other one could mean that the gateway failed halfway.
+- **`success` true**, below HTTP 500 only.
 
-A verdict keeps the meaning it has under any other status. Everything else (an empty body, HTML, JSON of another shape,
-`{"success": false}` with no known code) is an unknown outcome, for every call but `/options`, where `success` alone is
-the result:
+A verdict keeps its meaning. Everything else (an empty body, HTML, a field of the wrong type, JSON of another shape,
+`{"success": false}` with no code) is never a decline. Under a 4xx it is a refusal of the request, and nothing was
+processed. Under every other status it is an unknown outcome:
 
 - the client raises `BankartApiException` (Go: `*bankart.APIError`) with `outcomeUnknown()` true, and its HTTP status,
   `errorCode` and raw body kept;
-- the provider raises `PaymentProviderException` (Go: `*payments.ProviderError`) with `outcomeUnknown()` true and no
-  code, never `PaymentDeclinedException`.
+- the provider raises `PaymentProviderException` (Go: `*payments.ProviderError`) with `outcomeUnknown()` true and the
+  code, if the answer named one, never `PaymentDeclinedException`.
 
-**An answer that cannot be read is unknown under every status but a 4xx**, a 200 included: an empty body, HTML, or a
-field of the wrong type says nothing about the payment. A 4xx refused the request, whatever its body.
+**A duplicate transaction is an unknown outcome under every status.** The OpenAPI specification's example of a general
+error is `errorCode` 3004, for a transaction ID that already exists. The second request was refused, but the first may
+have gone through, so the right next step is to look it up, not to correct the request and pay again.
 
 **A lookup follows the same rules** (`statusByUuid`, `statusByMerchantTransactionId`, `showSchedule`, `reconcile`),
 though it moves no money. It is what a caller asks after an unknown outcome: a failed lookup reported as a stated

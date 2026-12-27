@@ -66,9 +66,9 @@ Every refusal extends `PaymentException` (unchecked), so one catch covers them a
 - `UnsupportedCapabilityException`
 
 A `PaymentProviderException` with `outcomeUnknown() == true` means the request produced no verdict: a transport
-failure, a server error in which the provider states none, or an answer that cannot be read ([bankart.md](bankart.md)).
-The caller recovers by asking (`reconcile` or a status lookup), not by resending, which could charge twice. This is
-also why the client never retries a payment POST on its own ([roadmap.md](roadmap.md)).
+failure, or an answer in which the provider states none ([bankart.md](bankart.md)). The caller recovers by asking
+(`reconcile` or a status lookup), not by resending, which could charge twice. This is also why the client never retries
+a payment POST on its own ([roadmap.md](roadmap.md)).
 
 In Go a constructor, builder or `Validate()` that refuses its input returns an error matching
 `payments.ErrInvalidArgument` whose message names the field; everything an adapter raises at the SPI boundary matches

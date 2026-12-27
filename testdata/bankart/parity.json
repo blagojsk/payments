@@ -373,7 +373,7 @@
       "expect": {
         "thrown": "provider-error",
         "outcomeUnknown": true,
-        "code": ""
+        "code": "1004"
       }
     },
     {
@@ -450,7 +450,7 @@
       "expect": {
         "thrown": "provider-error",
         "outcomeUnknown": true,
-        "code": ""
+        "code": "1000"
       }
     },
     {
@@ -461,7 +461,7 @@
       "expect": {
         "thrown": "provider-error",
         "outcomeUnknown": true,
-        "code": ""
+        "code": "3004"
       }
     },
     {
@@ -535,6 +535,116 @@
       "operations": ["checkout", "refund"],
       "status": 400,
       "body": "{\"returnType\":\"ERROR\",\"errors\":\"not-an-array\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "0"
+      }
+    },
+    {
+      "name": "a 200 whose JSON is not the gateway's",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"message\":\"Service Unavailable\",\"status\":\"503\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 302 whose JSON is not the gateway's",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 302,
+      "body": "{\"message\":\"Moved\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an empty object",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 that failed and names no code",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorMessage\":\"Internal error\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 whose errorCode is not a number",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":\"UNAVAILABLE\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an errorCode the documentation gives no meaning is a stated refusal",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorMessage\":\"Request failed\",\"errorCode\":1000}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1000"
+      }
+    },
+    {
+      "name": "a 200 with the errorCode of a duplicate transaction",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorMessage\":\"duplicate\",\"errorCode\":3004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "3004"
+      }
+    },
+    {
+      "name": "a 400 with the errorCode of a duplicate transaction",
+      "operations": ["checkout", "refund"],
+      "status": 400,
+      "body": "{\"success\":false,\"errorMessage\":\"duplicate\",\"errorCode\":3004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "3004"
+      }
+    },
+    {
+      "name": "a 500 whose errorCode is 1004 only after an overflow",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorCode\":4294968300}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 429 whose JSON is not the gateway's was refused, not declined",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 429,
+      "body": "{\"message\":\"slow down\"}",
       "expect": {
         "thrown": "provider-error",
         "outcomeUnknown": false,

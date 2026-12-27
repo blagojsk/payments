@@ -197,7 +197,7 @@ needs cancellation reaches below the SPI to `bankart.Client`, whose methods all 
 |---|---|
 | The instrument declined | `*payments.DeclinedError` — tell the buyer; `DeclineCode` is what to branch on |
 | Request rejected, unauthorised, rate-limited | `*payments.ProviderError`, `OutcomeUnknown == false` — safe to correct and retry |
-| **Timeout, dropped connection, a provider 5xx that states no verdict, an unreadable answer** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
+| **Timeout, dropped connection, an answer that states no verdict, a transaction ID that already exists** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
 | A webhook did not authenticate | `*payments.WebhookVerificationError`; `Reason` names which component failed |
 | An operation the provider does not declare | `*payments.UnsupportedCapabilityError` |
 | A Bankart card decline arriving as `returnType: ERROR` on the low-level client | returned as a `bankart.TransactionResponse` — a business outcome, not an error. Through the SPI the same decline is a `*payments.DeclinedError` |
@@ -205,7 +205,7 @@ needs cancellation reaches below the SPI to `bankart.Client`, whose methods all 
 Everything above matches `payments.ErrPayment` with `errors.Is`, so one check covers the lot; `errors.As` reaches
 the concrete type. Each adapter's own client stays public below the SPI with its own richer errors, all matching
 that adapter's sentinel (`bankart.ErrBankart`): `*bankart.APIError` (the gateway refused the call, or its
-answer states no verdict, which sets `OutcomeUnknown`; it carries `ErrorCode`, `HTTPStatus` and the raw body),
+answer leaves the outcome open, which sets `OutcomeUnknown`; it carries `ErrorCode`, `HTTPStatus` and the raw body),
 `*bankart.TransportError` (no verdict was received),
 `*bankart.TransactionFailedError`, `*bankart.SignatureError`, `*bankart.NotificationError`. Reaching for the
 client means accepting those too.
@@ -851,7 +851,9 @@ entirely. Its verb and request shape are unknown, so nothing here calls it.
 **10. What the gateway answers when it fails itself is undocumented.** The published material names no status of 500 or
 above and no list of general error codes; the one such answer observed is 1004 under HTTP 500 (question 5). This library
 takes the defensive reading: under HTTP 500 and above only a stated result or a code known to refuse the request is a
-verdict, and everything else is an unknown outcome. [docs/bankart.md](docs/bankart.md) has the rule and the codes.
+verdict, under any other status an answer has to state something too, and the rest is an unknown outcome, or a refusal
+under a 4xx.
+[docs/bankart.md](docs/bankart.md) has the rule and the codes.
 
 **Still open: a successful refund on the Bankart sim connector, and whether its callback carries
 `referenceUuid`.** Refunds are disabled on the Bankart sim connector (below), so none has succeeded. The callback

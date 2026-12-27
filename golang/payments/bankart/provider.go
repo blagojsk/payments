@@ -665,7 +665,11 @@ func translating[T any](call func() (T, error)) (T, error) {
 		}
 		return zero, &payments.DeclinedError{Message: failed.Error(), Provider: ID, DeclineCode: code}
 	case errors.As(err, &api) && api.OutcomeUnknown:
-		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, OutcomeUnknown: true, Cause: err}
+		code := ""
+		if api.ErrorCode != 0 {
+			code = strconv.Itoa(api.ErrorCode)
+		}
+		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, Code: code, OutcomeUnknown: true, Cause: err}
 	case errors.As(err, &api):
 		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, Code: strconv.Itoa(api.ErrorCode), Cause: err}
 	case errors.Is(err, ErrBankart):

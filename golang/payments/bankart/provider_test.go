@@ -1596,7 +1596,7 @@ func TestPVReconcile(t *testing.T) {
 
 	t.Run("a refusal with no message still reads", func(t *testing.T) {
 		g := pvNewGateway(t)
-		g.stubScheduleGet(`{"success":false}`)
+		g.stubScheduleGet(`{"success":false,"newStatus":"PAUSED"}`)
 
 		_, err := pvProvider(t, g).Reconcile(pvScheduleID)
 
