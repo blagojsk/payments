@@ -1,6 +1,7 @@
 package net.simonovski.payments.bankart;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -71,11 +72,13 @@ public final class BankartClient {
   private static final String STATUS_VERDICT = "transactionStatus";
   private static final String OPTIONS_VERDICT = "success";
 
-  /**
-   * The general error codes known to mean that nothing was processed. A duplicate transaction
-   * (3004) is not one: the first of the two may have gone through.
-   */
+  /** The general error codes known to mean that nothing was processed. */
   private static final Set<Integer> REFUSALS = Set.of(1002, 1004, 1009, 7040, 7070, 8001);
+
+  /**
+   * Refuses a transaction ID the gateway already has: the first of the two may have gone through.
+   */
+  private static final int DUPLICATE_TRANSACTION = 3004;
 
   private final BankartConfig config;
   private final HttpClient httpClient;
@@ -387,13 +390,14 @@ public final class BankartClient {
     }
     @SuppressWarnings("unchecked")
     Map<String, Object> json = (Map<String, Object>) parsed;
-    if (isServerError(response.statusCode()) && !statesVerdict(json, verdict)) {
+    if (!statesVerdict(response.statusCode(), json, verdict)) {
       throw new BankartApiException(
-          "Gateway answered HTTP " + response.statusCode() + " without a verdict",
+          errorMessage(
+              json, "Gateway answered HTTP " + response.statusCode() + " without a verdict"),
           lenientInt(json.get("errorCode")),
           response.statusCode(),
           body,
-          true);
+          unknown);
     }
     return new Reply(response.statusCode(), json, body);
   }
@@ -403,21 +407,26 @@ public final class BankartClient {
   }
 
   /**
-   * Whether an unreadable answer leaves the outcome open. Only a 4xx says that the request was
-   * refused.
+   * Whether an answer without a verdict leaves the outcome open. Only a 4xx says by itself that the
+   * request was refused.
    */
   private static boolean mayHaveProcessed(final int status) {
     return status < 400 || isServerError(status);
   }
 
   /**
-   * Tells the gateway's own answer under a server error from one written by whatever stands in
-   * front of it. The status cannot decide: the gateway refuses a bad signature with HTTP 500 and
-   * {@code errorCode} 1004.
+   * Tells the gateway's own answer from one written by whatever stands in front of it. The status
+   * cannot decide: the gateway refuses a bad signature with HTTP 500 and {@code errorCode} 1004.
    */
-  private static boolean statesVerdict(final Map<String, Object> json, final String verdict) {
-    return namesResult(json, verdict)
-        || !claimsSuccess(json) && REFUSALS.contains(lenientInt(json.get("errorCode")));
+  private static boolean statesVerdict(
+      final int status, final Map<String, Object> json, final String verdict) {
+    if (namesResult(json, verdict)) {
+      return true;
+    }
+    int code = lenientInt(json.get("errorCode"));
+    return isServerError(status)
+        ? REFUSALS.contains(code) && !claimsSuccess(json)
+        : code != 0 || claimsSuccess(json);
   }
 
   private static boolean namesResult(final Map<String, Object> json, final String field) {
@@ -426,6 +435,10 @@ public final class BankartClient {
       case String text -> !Text.isBlank(text);
       case null, default -> false;
     };
+  }
+
+  private static String errorMessage(final Map<String, Object> json, final String fallback) {
+    return json.get("errorMessage") instanceof String text ? text : fallback;
   }
 
   private static boolean claimsSuccess(final Map<String, Object> json) {
@@ -446,18 +459,22 @@ public final class BankartClient {
       return;
     }
     if (!claimsSuccess(json)) {
-      Object message = json.get("errorMessage");
+      int code = lenientInt(json.get("errorCode"));
       throw new BankartApiException(
-          message instanceof String text ? text : "Gateway rejected the request",
-          lenientInt(json.get("errorCode")),
+          errorMessage(json, "Gateway rejected the request"),
+          code,
           reply.status(),
-          reply.body());
+          reply.body(),
+          code == DUPLICATE_TRANSACTION);
     }
   }
 
+  /** The integer part, or 0 for anything that is not a 32-bit number. */
   private static int lenientInt(final Object value) {
     try {
-      return new java.math.BigDecimal(Text.trim(String.valueOf(value))).intValue();
+      BigDecimal number = new BigDecimal(Text.trim(String.valueOf(value)));
+      boolean fits = number.abs().compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0;
+      return fits ? number.intValue() : 0;
     } catch (NumberFormatException e) {
       return 0;
     }

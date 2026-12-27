@@ -53,9 +53,9 @@ public class BankartApiException extends BankartException {
   }
 
   /**
-   * True for a server error (HTTP 500 and above) that states no verdict of the gateway's, and for
-   * an answer that cannot be read under any status but a 4xx: the request may have been processed.
-   * Look the transaction up; never repeat the call blind.
+   * True for an answer under any status but a 4xx that states no verdict of the gateway's, and for
+   * a duplicate transaction (3004): the payment may have gone through. Look the transaction up;
+   * never repeat the call blind.
    */
   public boolean outcomeUnknown() {
     return outcomeUnknown;

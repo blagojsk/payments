@@ -700,7 +700,7 @@ public final class BankartPaymentProvider implements PaymentProvider {
       throw new PaymentProviderException(
           e.getMessage(),
           ID,
-          e.outcomeUnknown() ? null : String.valueOf(e.errorCode()),
+          e.outcomeUnknown() && e.errorCode() == 0 ? null : String.valueOf(e.errorCode()),
           e.outcomeUnknown(),
           e);
     } catch (BankartException e) {

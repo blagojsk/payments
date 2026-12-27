@@ -963,7 +963,7 @@ class BankartPaymentProviderTest extends GatewayTestBase {
 
   @Test
   void aRefusalWithNoMessageStillReads() {
-    stubScheduleGet("{\"success\":false}");
+    stubScheduleGet("{\"success\":false,\"newStatus\":\"PAUSED\"}");
 
     assertThatExceptionOfType(PaymentProviderException.class)
         .isThrownBy(() -> provider().reconcile(SCHEDULE_ID))
