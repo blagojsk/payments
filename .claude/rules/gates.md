@@ -2,8 +2,12 @@
 
 ## Every check runs locally
 
-- **GitHub runs no quality check.** The only workflow is the release (`release.yml`), on a push to master or a
-  version tag. Tests, linters, type checks and scans run in the one gate command, `./gate.sh`.
+- **GitHub runs no quality check, only its own security checks**: code scanning, secret scanning, and
+  `dependency-review.yml`, which fails a pull request that brings in a package with a known vulnerability. A pull
+  request merges only once they pass too. They follow GitHub's list of known vulnerabilities, so one may fail with no
+  change of ours: then the package is updated, or the approver decides. The only other workflow is the release
+  (`release.yml`), on a push to master or a version tag. Tests, linters, type checks and scans run in the one gate
+  command, `./gate.sh`.
 - **The quick part runs on its own** (`./gate.sh --quick`): gofmt, vet, staticcheck, the cgo check the race detector
   needs, spotless, shellcheck and actionlint, the release-decision tests (`.github/scripts/test-release-tag.sh`), the
   tests of the gate's own scripts (`scripts/test-*.sh`), and `scripts/check-columns.sh`, which fails a line the
