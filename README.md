@@ -197,15 +197,15 @@ needs cancellation reaches below the SPI to `bankart.Client`, whose methods all 
 |---|---|
 | The instrument declined | `*payments.DeclinedError` — tell the buyer; `DeclineCode` is what to branch on |
 | Request rejected, unauthorised, rate-limited | `*payments.ProviderError`, `OutcomeUnknown == false` — safe to correct and retry |
-| **Timeout, dropped connection, a provider 5xx that states no verdict** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
+| **Timeout, dropped connection, a provider 5xx that states no verdict, an unreadable answer** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
 | A webhook did not authenticate | `*payments.WebhookVerificationError`; `Reason` names which component failed |
 | An operation the provider does not declare | `*payments.UnsupportedCapabilityError` |
 | A Bankart card decline arriving as `returnType: ERROR` on the low-level client | returned as a `bankart.TransactionResponse` — a business outcome, not an error. Through the SPI the same decline is a `*payments.DeclinedError` |
 
 Everything above matches `payments.ErrPayment` with `errors.Is`, so one check covers the lot; `errors.As` reaches
 the concrete type. Each adapter's own client stays public below the SPI with its own richer errors, all matching
-that adapter's sentinel (`bankart.ErrBankart`): `*bankart.APIError` (the gateway refused the call, or answered a
-server error with no verdict, which sets `OutcomeUnknown`; it carries `ErrorCode`, `HTTPStatus` and the raw body),
+that adapter's sentinel (`bankart.ErrBankart`): `*bankart.APIError` (the gateway refused the call, or its
+answer states no verdict, which sets `OutcomeUnknown`; it carries `ErrorCode`, `HTTPStatus` and the raw body),
 `*bankart.TransportError` (no verdict was received),
 `*bankart.TransactionFailedError`, `*bankart.SignatureError`, `*bankart.NotificationError`. Reaching for the
 client means accepting those too.
@@ -776,7 +776,7 @@ func ExampleNotificationVerifier_VerifyAndParse() {
 Where the published documentation is silent or contradicts itself, this library takes the defensive reading
 and records why. A run against the Bankart sim connector (Bankart's portal calls it a "Sim connector") settles these and
 nothing else does. The sim connector is for test environments and for actually trying things out. **A run on
-2026-10-28 settled questions 1–6**, and each says so below; 7–9 and the refund question at the end are still
+2026-10-28 settled questions 1–6**, and each says so below; 7–10 and the refund question at the end are still
 read from documents alone.
 
 **1. Notifications are JSON, not XML — settled, observed.** The integration guide says the gateway "sends a
@@ -847,6 +847,11 @@ adapter maps what the payload allows and leaves the rest to `Reconcile`, which r
 **9. A pay-by-link cancel endpoint exists but is undocumented.** The prose docs show `cancelUrl` values
 pointing at `/api/v3/payByLink/{id}/cancel`, a route absent from the OpenAPI specification's paths
 entirely. Its verb and request shape are unknown, so nothing here calls it.
+
+**10. What the gateway answers when it fails itself is undocumented.** The published material names no status of 500 or
+above and no list of general error codes; the one such answer observed is 1004 under HTTP 500 (question 5). This library
+takes the defensive reading: under HTTP 500 and above only a stated result or a code known to refuse the request is a
+verdict, and everything else is an unknown outcome. [docs/bankart.md](docs/bankart.md) has the rule and the codes.
 
 **Still open: a successful refund on the Bankart sim connector, and whether its callback carries
 `referenceUuid`.** Refunds are disabled on the Bankart sim connector (below), so none has succeeded. The callback

@@ -115,30 +115,36 @@ The general error body, `{"success": false, "errorMessage": ..., "errorCode": ..
 status and the specification gives no status for it, so the status is passed through. A rate-limited lookup (429, with
 `errorCode` 1009) is thereby told from a rejected request, and an unreadable response under 503 reports 503.
 
-### A server error is a verdict only when the gateway states one
+### An answer is a verdict only when the gateway states one
 
-The gateway answers a real refusal with HTTP 500 (`errorCode` 1004, above), and whatever stands in front of it answers
-502, 503 or 504 while the payment may have gone through. So the status alone decides nothing. Under HTTP 500 and above,
-an answer is the gateway's verdict only when its body can be read and names either:
+The gateway answers a real refusal with HTTP 500 (`errorCode` 1004, above), and its published material says nothing
+about answers of HTTP 500 and above. A proxy in front of any service can also answer for it, while the payment went
+through. So the status alone decides nothing. Under HTTP 500 and above, an answer is the gateway's verdict only when its
+body can be read and names either:
 
-- the field that carries that call's result: `returnType` for a transaction, `newStatus` for a schedule,
-  `transactionStatus` for a status lookup, `success` for `/options`, as text that is not blank or as a boolean; or
-- an `errorCode` that is a number other than zero, without `success` being true.
+- the field that carries that call's result, as text that is not blank: `returnType` for a transaction, `newStatus` for
+  a schedule, `transactionStatus` for a status lookup; for `/options` the field is `success`, a boolean; or
+- without `success` being true, an `errorCode` known to mean that nothing was processed: 1002 (validation), 1004
+  (signature), 1009 (rate limit), 7040 and 7070 (schedule), 8001 (no such transaction). No other code counts, because
+  the published material defines no list. 3004, a duplicate transaction, is left out on purpose: the first of the two
+  may have gone through, and looking it up is the right next step.
 
 A verdict keeps the meaning it has under any other status. Everything else (an empty body, HTML, JSON of another shape,
-`{"success": false}` with no code) is an unknown outcome, for every call:
+`{"success": false}` with no known code) is an unknown outcome, for every call but `/options`, where `success` alone is
+the result:
 
-- the client raises `BankartApiException` (Go: `*bankart.APIError`) with `outcomeUnknown()` true, and its HTTP status
-  and raw body kept;
+- the client raises `BankartApiException` (Go: `*bankart.APIError`) with `outcomeUnknown()` true, and its HTTP status,
+  `errorCode` and raw body kept;
 - the provider raises `PaymentProviderException` (Go: `*payments.ProviderError`) with `outcomeUnknown()` true and no
   code, never `PaymentDeclinedException`.
 
-**A lookup follows the same rule** (`statusByUuid`, `statusByMerchantTransactionId`, `showSchedule`, `reconcile`),
+**An answer that cannot be read is unknown under every status but a 4xx**, a 200 included: an empty body, HTML, or a
+field of the wrong type says nothing about the payment. A 4xx refused the request, whatever its body.
+
+**A lookup follows the same rules** (`statusByUuid`, `statusByMerchantTransactionId`, `showSchedule`, `reconcile`),
 though it moves no money. It is what a caller asks after an unknown outcome: a failed lookup reported as a stated
 refusal reads as "the payment does not exist", and the caller pays again. Unknown means the question is still open:
 ask again later, within the rate limit. A lookup that got no answer at all is unknown for the same reason.
-
-Below 500 nothing changes: a 401 or a 429 refused the request, whatever its body.
 
 ## Test access and the sim connector
 

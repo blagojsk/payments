@@ -75,7 +75,7 @@ type parityFile struct {
 			} `json:"expect"`
 		} `json:"checkouts"`
 	} `json:"redirects"`
-	ServerErrors []struct {
+	Verdicts []struct {
 		Name       string   `json:"name"`
 		Operations []string `json:"operations"`
 		Status     int      `json:"status"`
@@ -85,7 +85,7 @@ type parityFile struct {
 			OutcomeUnknown bool   `json:"outcomeUnknown"`
 			Code           string `json:"code"`
 		} `json:"expect"`
-	} `json:"serverErrors"`
+	} `json:"verdicts"`
 }
 
 func loadParity(t *testing.T) parityFile {
@@ -250,8 +250,8 @@ func TestParityCasesSharedWithJava(t *testing.T) {
 		}
 	})
 
-	t.Run("a server error is a verdict only when the gateway states one", func(t *testing.T) {
-		for _, c := range file.ServerErrors {
+	t.Run("an answer is a verdict only when the gateway states one", func(t *testing.T) {
+		for _, c := range file.Verdicts {
 			for _, operation := range c.Operations {
 				t.Run(operation+": "+c.Name, func(t *testing.T) {
 					err := parityCall(t, operation, c.Status, c.Body)

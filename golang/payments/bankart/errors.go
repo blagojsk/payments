@@ -26,7 +26,7 @@ func (e *Error) Unwrap() error { return e.Cause }
 func (e *Error) Is(target error) bool { return target == ErrBankart }
 
 // APIError is a general gateway error: the request itself was refused rather than a payment declined, or, with
-// OutcomeUnknown set, a server error said nothing about it.
+// OutcomeUnknown set, the answer said nothing about it.
 //
 // The documented shape is {"success": false, "errorMessage": ..., "errorCode": ...}, and covers authentication
 // failures, a bad signature (1004), validation errors (1002) and rate limiting (1009). The docs are explicit that
@@ -39,8 +39,9 @@ type APIError struct {
 	// this is what tells rate limiting (429) from a rejected credential (401) when the code alone is not enough.
 	HTTPStatus int
 	RawBody    string
-	// OutcomeUnknown is true for a server error (HTTP 500 and above) that states no verdict of the gateway's: the
-	// request may have been processed. Look the transaction up; never repeat the call blind.
+	// OutcomeUnknown is true for a server error (HTTP 500 and above) that states no verdict of the gateway's, and for
+	// an answer that cannot be read under any status but a 4xx: the request may have been processed. Look the
+	// transaction up; never repeat the call blind.
 	OutcomeUnknown bool
 }
 

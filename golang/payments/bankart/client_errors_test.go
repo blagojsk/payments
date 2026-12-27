@@ -655,7 +655,17 @@ func TestClientErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("a refusal below 500 is known, whatever its body", func(t *testing.T) {
+	t.Run("an unknown outcome still carries the code the answer named", func(t *testing.T) {
+		client := clFixedAnswer(t, clScripted{Status: 500, Body: `{"success":false,"errorCode":1000}`})
+
+		_, err := client.Debit(ctx, clAnyDebit(t))
+
+		if apiError := clAPIError(t, err); !apiError.OutcomeUnknown || apiError.ErrorCode != 1000 {
+			t.Errorf("error = %+v, want an unknown outcome with code 1000", apiError)
+		}
+	})
+
+	t.Run("a 4xx refusal is known, whatever its body", func(t *testing.T) {
 		for _, answer := range []clScripted{
 			{Status: 401, Body: "Unauthorized"}, {Status: 404, Body: ""}, {Status: 429, Body: "<html>slow down</html>"},
 		} {

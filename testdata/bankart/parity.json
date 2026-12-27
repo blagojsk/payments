@@ -287,7 +287,7 @@
       }
     ]
   },
-  "serverErrors": [
+  "verdicts": [
     {
       "name": "a 503 whose JSON is not the gateway's",
       "operations": ["checkout", "refund", "cancel", "reconcile"],
@@ -418,6 +418,127 @@
         "thrown": "provider-error",
         "outcomeUnknown": false,
         "code": "1004"
+      }
+    },
+    {
+      "name": "a 500 with a blank result field and the gateway's own errorCode",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"returnType\":\"\",\"newStatus\":\"\",\"errorMessage\":\"Invalid Date header\",\"errorCode\":1004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1004"
+      }
+    },
+    {
+      "name": "a 503 whose result fields are booleans",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"returnType\":false,\"newStatus\":false}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 with an errorCode the documentation gives no meaning",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"Request failed\",\"errorCode\":1000}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 with the errorCode of a duplicate transaction",
+      "operations": ["checkout", "refund"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"duplicate\",\"errorCode\":3004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an HTML body",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "<html><body>Welcome</body></html>",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an empty body",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with a JSON array",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "[]",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 that names a returnType but cannot be read",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"returnType\":\"FINISHED\",\"errors\":\"not-an-array\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 that names a newStatus but cannot be read",
+      "operations": ["cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":true,\"newStatus\":\"CANCELLED\",\"scheduleId\":{\"nested\":true}}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 302 with an HTML body",
+      "operations": ["refund", "cancel"],
+      "status": 302,
+      "body": "<html>Moved</html>",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 400 whose fields cannot be read was refused",
+      "operations": ["checkout", "refund"],
+      "status": 400,
+      "body": "{\"returnType\":\"ERROR\",\"errors\":\"not-an-array\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "0"
       }
     },
     {

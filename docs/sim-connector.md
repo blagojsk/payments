@@ -80,6 +80,7 @@ Status: done (observed in the first run, 2026-10-28) or open. The "README Q" num
 | `referenceUuid` on a refund callback, to link a refund to its debit | `refund <uuid> 1.00 EUR` | Open | Refunds are disabled on the sim connector (`3002` "Transaction Type refund is disabled for this connector", 2026-10-28), so no refund has succeeded and no callback showing whether a refund carries `referenceUuid` or `referenceTransactionId` has been observed. The refused refund's own callback carried neither field. Waits on Bankart customer support enabling refunds on the sim connector, then a refund confirmed on it |
 | A refund started in the portal "with Postback", to compare with the refund callback | portal, then `listen` | Open (optional) | Waits on the same: refunds enabled on the sim connector |
 | README Q8: schedules carry no `SCHEDULE` type | none | Not attempted | Needs a schedule, which no current consumer uses |
+| README Q10: what the gateway answers under HTTP 500 and above | none | Open | One answer observed: 1004 under HTTP 500, above. No command provokes another; one met in a run is recorded here |
 | README Q9: `/payByLink/{id}/cancel` | none | Not attempted | Its verb and request shape are unknown. Nothing here guesses at them; a portal-created link's `cancelUrl` is the place to observe them (see [roadmap.md](roadmap.md)) |
 
 The library's own JSON reader and writer was written only after the 2026-10-28 run had exchanged the wire format with
