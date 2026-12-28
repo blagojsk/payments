@@ -142,7 +142,10 @@ status it is an unknown outcome:
 **The provider reads no more into a verdict than it says.** A checkout has started only on `REDIRECT`, and a refund is
 made only on `FINISHED` or `PENDING` with a `uuid`, both with `success` true. Only `returnType` `ERROR` is a decline.
 Any other answer, such as a checkout that comes back `FINISHED`, is an unknown outcome: the gateway did not call the
-transaction failed, so it may have moved money. The client returns such a response as it came.
+transaction failed, so it may have moved money. The one exception is a `REDIRECT` with `success` true and no
+`redirectUrl`: the buyer had no page to pay on, so nothing was paid and it stays a known failure. The client's `debit`,
+`register` and `refund` return every such answer as it came; its `startCheckout` and `startRegistration` raise a plain
+`BankartException` (Go: `*bankart.Error`) for one, never the decline.
 
 **A duplicate transaction is an unknown outcome under every status**, for a transaction and a status lookup; a schedule
 call sends no transaction ID. The OpenAPI specification's example of a general error is `errorCode` 3004, for a

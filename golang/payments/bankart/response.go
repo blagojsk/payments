@@ -44,7 +44,8 @@ type TransactionResponse struct {
 // CardData is the instrument as a card, when that is what it was. It is false for iban, phone, wallet or nothing.
 func (r TransactionResponse) CardData() (CardData, bool) { return cardOf(r.ReturnData) }
 
-// IsError reports whether the gateway answered ERROR or did not report success.
+// IsError reports whether the gateway answered ERROR or did not report success. Only ReturnType [ReturnError] is a
+// decline; any other answer without success leaves the outcome unknown.
 func (r TransactionResponse) IsError() bool { return r.ReturnType == ReturnError || !r.Success }
 
 // IsRedirect reports whether the customer has to be sent to RedirectURL.

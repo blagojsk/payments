@@ -762,6 +762,17 @@
       }
     },
     {
+      "name": "an errorCode just below 32 bits",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":-2147483649}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
       "name": "the highest errorCode of 32 bits, with a fraction",
       "operations": ["checkout", "refund"],
       "status": 200,

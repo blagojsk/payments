@@ -66,7 +66,7 @@ Every refusal extends `PaymentException` (unchecked), so one catch covers them a
 - `UnsupportedCapabilityException`
 
 A `PaymentProviderException` with `outcomeUnknown() == true` means the request produced no verdict: a transport
-failure, or an answer in which the provider states none ([bankart.md](bankart.md)). The caller recovers by asking
+failure, or an answer that does not settle the call ([bankart.md](bankart.md)). The caller recovers by asking
 (`reconcile` or a status lookup), not by resending, which could charge twice. This is also why the client never retries
 a payment POST on its own ([roadmap.md](roadmap.md)).
 

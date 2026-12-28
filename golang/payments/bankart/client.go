@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -231,11 +232,13 @@ func (c *Client) StartRegistration(ctx context.Context, request RegisterRequest)
 }
 
 func toRedirect(response TransactionResponse) (RedirectResult, error) {
-	if response.IsError() {
+	if response.ReturnType == ReturnError {
 		return RedirectResult{}, NewTransactionFailedError(response)
 	}
-	if !response.IsRedirect() || strings.TrimSpace(response.RedirectURL) == "" {
-		return RedirectResult{}, &Error{Message: "Expected a REDIRECT for a hosted checkout but the gateway answered " + string(response.ReturnType)}
+	if !response.Success || !response.IsRedirect() || strings.TrimSpace(response.RedirectURL) == "" {
+		return RedirectResult{}, &Error{Message: fmt.Sprintf(
+			"Expected a REDIRECT for a hosted checkout but the gateway answered %s (uuid %q, success %t)",
+			response.ReturnType, response.UUID, response.Success)}
 	}
 	return NewRedirectResult(response)
 }
