@@ -295,6 +295,10 @@ func signedClient(env Environment, options Options) (*bankart.Client, error) {
 func report(out io.Writer, err error) error {
 	var refused *bankart.APIError
 	switch {
+	case errors.As(err, &refused) && refused.OutcomeUnknown:
+		_, _ = fmt.Fprintf(out, "no verdict   HTTP %d, outcome unknown: %s\n", refused.HTTPStatus, refused.Message)
+		_, _ = fmt.Fprintf(out, "raw body     %s\n", refused.RawBody)
+		return nil
 	case errors.As(err, &refused):
 		_, _ = fmt.Fprintf(out, "refused      HTTP %d, errorCode %d: %s\n", refused.HTTPStatus, refused.ErrorCode, refused.Message)
 		_, _ = fmt.Fprintf(out, "raw body     %s\n", refused.RawBody)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -40,8 +41,9 @@ const (
 //
 // A declined card is an outcome, not a failure of the call: the operation methods return a [TransactionResponse]
 // with ReturnType ERROR and let the caller decide. What returns an error is everything the caller got wrong or
-// cannot proceed past: a rejected signature or invalid request data ([*APIError]), a transport failure
-// ([*TransportError]), or a convenience method whose promised shape did not arrive ([Client.StartCheckout]).
+// cannot proceed past: a rejected signature or invalid request data ([*APIError]), an answer that states no
+// verdict (an [*APIError] with OutcomeUnknown), a transport failure ([*TransportError]), or a convenience method
+// whose promised shape did not arrive ([Client.StartCheckout]).
 type Client struct {
 	config Config
 	http   *http.Client
@@ -153,7 +155,7 @@ func (c *Client) UpdateSchedule(ctx context.Context, scheduleID string, request 
 
 // ShowSchedule is the schedule as the gateway sees it now, which is how a subscription is reconciled.
 func (c *Client) ShowSchedule(ctx context.Context, scheduleID string) (ScheduleResponse, error) {
-	r, err := c.send(ctx, http.MethodGet, c.schedulePath(scheduleID, "get"), "")
+	r, err := c.send(ctx, http.MethodGet, c.schedulePath(scheduleID, "get"), "", scheduleVerdict)
 	if err != nil {
 		return ScheduleResponse{}, err
 	}
@@ -195,7 +197,7 @@ func (c *Client) Options(ctx context.Context, optionsName string, request Option
 	if err != nil {
 		return OptionsResponse{}, err
 	}
-	r, err := c.send(ctx, http.MethodPost, "/options/"+c.config.APIKey+"/"+encodePathSegment(optionsName), body)
+	r, err := c.send(ctx, http.MethodPost, "/options/"+c.config.APIKey+"/"+encodePathSegment(optionsName), body, optionsVerdict)
 	if err != nil {
 		return OptionsResponse{}, err
 	}
@@ -210,7 +212,8 @@ func (c *Client) Options(ctx context.Context, optionsName string, request Option
 // arrives independently of the customer's browser, and may arrive first.
 //
 // It returns a [*TransactionFailedError] if the gateway declined the transaction outright, and an [*Error] if it
-// answered with something other than a redirect, a connector configured for server-to-server use typically.
+// answered with something other than a redirect, a connector configured for server-to-server use typically. After an
+// [*Error] the buyer may have been charged: look the transaction up.
 func (c *Client) StartCheckout(ctx context.Context, request PaymentRequest) (RedirectResult, error) {
 	response, err := c.Debit(ctx, request)
 	if err != nil {
@@ -229,11 +232,13 @@ func (c *Client) StartRegistration(ctx context.Context, request RegisterRequest)
 }
 
 func toRedirect(response TransactionResponse) (RedirectResult, error) {
-	if response.IsError() {
+	if response.ReturnType == ReturnError {
 		return RedirectResult{}, NewTransactionFailedError(response)
 	}
-	if !response.IsRedirect() || strings.TrimSpace(response.RedirectURL) == "" {
-		return RedirectResult{}, &Error{Message: "Expected a REDIRECT for a hosted checkout but the gateway answered " + string(response.ReturnType)}
+	if !response.Success || !response.IsRedirect() || strings.TrimSpace(response.RedirectURL) == "" {
+		return RedirectResult{}, &Error{Message: fmt.Sprintf(
+			"Expected a REDIRECT for a hosted checkout but the gateway answered %s (uuid %q, success %t)",
+			response.ReturnType, response.UUID, response.Success)}
 	}
 	return NewRedirectResult(response)
 }
@@ -269,7 +274,7 @@ func (c *Client) transaction(ctx context.Context, operation string, request vali
 	if err != nil {
 		return TransactionResponse{}, err
 	}
-	r, err := c.send(ctx, http.MethodPost, "/transaction/"+c.config.APIKey+"/"+operation, body)
+	r, err := c.send(ctx, http.MethodPost, "/transaction/"+c.config.APIKey+"/"+operation, body, transactionVerdict)
 	if err != nil {
 		return TransactionResponse{}, err
 	}
@@ -280,7 +285,7 @@ func (c *Client) transaction(ctx context.Context, operation string, request vali
 }
 
 func (c *Client) status(ctx context.Context, operation, identifier string) (StatusResponse, error) {
-	r, err := c.send(ctx, http.MethodGet, "/status/"+c.config.APIKey+"/"+operation+"/"+encodePathSegment(identifier), "")
+	r, err := c.send(ctx, http.MethodGet, "/status/"+c.config.APIKey+"/"+operation+"/"+encodePathSegment(identifier), "", statusVerdict)
 	if err != nil {
 		return StatusResponse{}, err
 	}
@@ -295,7 +300,7 @@ func (c *Client) status(ctx context.Context, operation, identifier string) (Stat
 // allow the operation, is only actionable if the caller can see what the status actually is, and
 // raising would discard exactly that.
 func (c *Client) schedule(ctx context.Context, path, body string) (ScheduleResponse, error) {
-	r, err := c.send(ctx, http.MethodPost, path, body)
+	r, err := c.send(ctx, http.MethodPost, path, body, scheduleVerdict)
 	if err != nil {
 		return ScheduleResponse{}, err
 	}
@@ -315,7 +320,16 @@ type reply struct {
 	body   string
 }
 
-func (c *Client) send(ctx context.Context, method, path, body string) (reply, error) {
+// The field that carries each kind of answer's verdict. Under a server error, an answer without it is not the
+// gateway's: see [statesVerdict].
+const (
+	transactionVerdict = "returnType"
+	scheduleVerdict    = "newStatus"
+	statusVerdict      = "transactionStatus"
+	optionsVerdict     = "success"
+)
+
+func (c *Client) send(ctx context.Context, method, path, body, verdict string) (reply, error) {
 	target := c.config.BaseURL + path
 	ctx, cancel := context.WithTimeout(ctx, c.config.Timeout)
 	defer cancel()
@@ -356,21 +370,71 @@ func (c *Client) send(ctx context.Context, method, path, body string) (reply, er
 	}
 
 	text := string(raw)
+	unknown := mayHaveProcessed(response.StatusCode)
 	if strings.TrimSpace(text) == "" {
-		return reply{}, &APIError{Message: "Gateway returned a non-JSON body", HTTPStatus: response.StatusCode, RawBody: text}
+		return reply{}, &APIError{Message: "Gateway returned a non-JSON body", HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: unknown}
 	}
 	parsed, err := jsonx.Parse(text)
 	if err != nil {
 		return reply{}, &APIError{
 			Message:    "Gateway returned an unparseable body (HTTP " + strconv.Itoa(response.StatusCode) + ")",
-			HTTPStatus: response.StatusCode, RawBody: text,
+			HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: unknown,
 		}
 	}
 	object, ok := parsed.(*jsonx.Object)
 	if !ok {
-		return reply{}, &APIError{Message: "Gateway returned a non-JSON body", HTTPStatus: response.StatusCode, RawBody: text}
+		return reply{}, &APIError{Message: "Gateway returned a non-JSON body", HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: unknown}
+	}
+	if !statesVerdict(response.StatusCode, object, verdict) {
+		message := "Gateway answered HTTP " + strconv.Itoa(response.StatusCode) + " without a verdict"
+		return reply{}, &APIError{
+			Message:    errorMessage(object, message),
+			ErrorCode:  lenientInt(getValue(object, "errorCode")),
+			HTTPStatus: response.StatusCode, RawBody: text, OutcomeUnknown: unknown,
+		}
 	}
 	return reply{status: response.StatusCode, json: object, body: text}, nil
+}
+
+func isServerError(status int) bool { return status >= 500 }
+
+// mayHaveProcessed reports whether an answer without a verdict leaves the outcome open. Only a 4xx says by itself that
+// the request was refused.
+func mayHaveProcessed(status int) bool { return status < 400 || isServerError(status) }
+
+// statesVerdict tells the gateway's own answer from one written by whatever stands in front of it. The status cannot
+// decide: the gateway refuses a bad signature with HTTP 500 and errorCode 1004.
+func statesVerdict(status int, o *jsonx.Object, verdict string) bool {
+	if namesResult(o, verdict) {
+		return true
+	}
+	code := lenientInt(getValue(o, "errorCode"))
+	if isServerError(status) {
+		return isRefusal(code) && !claimsSuccess(o)
+	}
+	return code != 0 || claimsSuccess(o)
+}
+
+func namesResult(o *jsonx.Object, field string) bool {
+	switch value := getValue(o, field).(type) {
+	case bool:
+		return field == optionsVerdict
+	case string:
+		return strings.TrimSpace(value) != ""
+	}
+	return false
+}
+
+// duplicateTransaction refuses a transaction ID the gateway already has: the first of the two may have gone through.
+const duplicateTransaction = 3004
+
+// isRefusal holds the general error codes known to mean that nothing was processed.
+func isRefusal(errorCode int) bool {
+	switch errorCode {
+	case 1002, 1004, 1009, 7040, 7070, 8001:
+		return true
+	}
+	return false
 }
 
 // signedURI is the path the gateway signs, with the API key substituted, and the query string if any.
@@ -388,20 +452,30 @@ func signedURI(u *url.URL) string {
 // It reads leniently on purpose: this decides whether to raise at all, so a malformed field here must not turn a
 // gateway refusal into a parse failure that hides the refusal's own code.
 func raiseIfGeneralError(r reply) error {
-	returnType, _ := r.json.Get("returnType")
-	errorCode, _ := r.json.Get("errorCode")
-	if returnType != nil || errorCode == nil {
+	errorCode := getValue(r.json, "errorCode")
+	if namesResult(r.json, transactionVerdict) || errorCode == nil {
 		return nil
 	}
-	success, _ := r.json.Get("success")
-	if strings.EqualFold(lenientText(success), "true") {
+	if claimsSuccess(r.json) {
 		return nil
 	}
-	message := "Gateway rejected the request"
-	if text, ok := getValue(r.json, "errorMessage").(string); ok {
-		message = text
+	code := lenientInt(errorCode)
+	return &APIError{
+		Message:   errorMessage(r.json, "Gateway rejected the request"),
+		ErrorCode: code, HTTPStatus: r.status, RawBody: r.body,
+		OutcomeUnknown: code == duplicateTransaction,
 	}
-	return &APIError{Message: message, ErrorCode: lenientInt(errorCode), HTTPStatus: r.status, RawBody: r.body}
+}
+
+func errorMessage(o *jsonx.Object, fallback string) string {
+	if text, ok := getValue(o, "errorMessage").(string); ok {
+		return text
+	}
+	return fallback
+}
+
+func claimsSuccess(o *jsonx.Object) bool {
+	return strings.EqualFold(lenientText(getValue(o, "success")), "true")
 }
 
 func getValue(o *jsonx.Object, key string) any {
@@ -424,25 +498,28 @@ func lenientText(v any) string {
 	return ""
 }
 
-// lenientInt is BigDecimal(text).intValue(): the integer part, or 0 for anything that is not a number.
+// lenientInt is the integer part, or 0 for anything that is not a 32-bit number.
 func lenientInt(v any) int {
 	d, err := payments.ParseDecimal(strings.TrimSpace(lenientText(v)))
 	if err != nil {
 		return 0
 	}
 	whole, _, _ := strings.Cut(d.String(), ".")
-	n, err := strconv.Atoi(whole)
+	n, err := strconv.ParseInt(whole, 10, 32)
 	if err != nil {
 		return 0
 	}
-	return n
+	return int(n)
 }
 
 func convert[T any](r reply, read func(*jsonx.Object) (T, error)) (T, error) {
 	value, err := read(r.json)
 	if err != nil {
 		var zero T
-		return zero, &APIError{Message: "Could not read the gateway's response", HTTPStatus: r.status, RawBody: r.body}
+		return zero, &APIError{
+			Message: "Could not read the gateway's response", HTTPStatus: r.status, RawBody: r.body,
+			OutcomeUnknown: mayHaveProcessed(r.status),
+		}
 	}
 	return value, nil
 }

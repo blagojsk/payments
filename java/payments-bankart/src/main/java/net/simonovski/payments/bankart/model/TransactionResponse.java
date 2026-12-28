@@ -45,6 +45,10 @@ public record TransactionResponse(
     return returnData instanceof CardData card ? Optional.of(card) : Optional.empty();
   }
 
+  /**
+   * True when the gateway answered ERROR or did not report success. Only {@code returnType} ERROR
+   * is a decline; any other answer without success leaves the outcome unknown.
+   */
   public boolean isError() {
     return returnType == ReturnType.ERROR || !success;
   }

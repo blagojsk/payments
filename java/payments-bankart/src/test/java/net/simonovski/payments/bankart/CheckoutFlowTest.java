@@ -182,6 +182,45 @@ class CheckoutFlowTest extends GatewayTestBase {
         .withMessageContaining("FINISHED");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"", "\"success\":false,"})
+  @DisplayName("a FINISHED answer without success is no decline: the buyer may have been charged")
+  void aFinishedAnswerWithoutSuccessIsNoDecline(final String success) {
+    String answer = "{" + success + "\"uuid\":\"u\",\"returnType\":\"FINISHED\"}";
+    stubTransaction("debit", answer);
+    stubTransaction("register", answer);
+
+    assertThatExceptionOfType(BankartException.class)
+        .isThrownBy(
+            () ->
+                client()
+                    .startCheckout(
+                        PaymentRequest.builder("tx", new BigDecimal("9.99"), "EUR").build()))
+        .isNotInstanceOf(BankartTransactionException.class)
+        .withMessageContaining("Expected a REDIRECT");
+    assertThatExceptionOfType(BankartException.class)
+        .isThrownBy(() -> client().startRegistration(RegisterRequest.builder("tx").build()))
+        .isNotInstanceOf(BankartTransactionException.class)
+        .withMessageContaining("Expected a REDIRECT");
+  }
+
+  @Test
+  void aRedirectTheGatewayDidNotMarkSuccessfulIsNeitherARedirectNorADecline() {
+    stubTransaction(
+        "debit",
+        """
+                {"success": false, "uuid": "u", "returnType": "REDIRECT", "redirectUrl": "https://gateway.bankart.si/x"}""");
+
+    assertThatExceptionOfType(BankartException.class)
+        .isThrownBy(
+            () ->
+                client()
+                    .startCheckout(
+                        PaymentRequest.builder("tx", new BigDecimal("9.99"), "EUR").build()))
+        .isNotInstanceOf(BankartTransactionException.class)
+        .withMessageContaining("success false");
+  }
+
   @Test
   void aRedirectWithoutAUrlIsRejected() {
     stubTransaction(

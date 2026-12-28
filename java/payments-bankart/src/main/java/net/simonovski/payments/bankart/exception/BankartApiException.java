@@ -1,7 +1,8 @@
 package net.simonovski.payments.bankart.exception;
 
 /**
- * A general gateway error: the request itself was refused rather than a payment declined.
+ * A general gateway error: the request itself was refused rather than a payment declined, or, with
+ * {@link #outcomeUnknown()} true, the answer said nothing about it.
  *
  * <p>The documented shape is {@code {"success": false, "errorMessage": ..., "errorCode": ...}}, and
  * covers authentication failures, a bad signature (1004), validation errors (1002) and rate
@@ -13,13 +14,24 @@ public class BankartApiException extends BankartException {
   private final int errorCode;
   private final int httpStatus;
   private final String rawBody;
+  private final boolean outcomeUnknown;
 
   public BankartApiException(
       final String message, final int errorCode, final int httpStatus, final String rawBody) {
+    this(message, errorCode, httpStatus, rawBody, false);
+  }
+
+  public BankartApiException(
+      final String message,
+      final int errorCode,
+      final int httpStatus,
+      final String rawBody,
+      final boolean outcomeUnknown) {
     super(message);
     this.errorCode = errorCode;
     this.httpStatus = httpStatus;
     this.rawBody = rawBody;
+    this.outcomeUnknown = outcomeUnknown;
   }
 
   /** The gateway's consolidated error code, or 0 when the response carried none. */
@@ -38,5 +50,14 @@ public class BankartApiException extends BankartException {
 
   public String rawBody() {
     return rawBody;
+  }
+
+  /**
+   * True for an answer under any status but a 4xx that states no verdict of the gateway's, and for
+   * a duplicate transaction (3004) on a transaction or status call: the payment may have gone
+   * through. Look the transaction up; never repeat the call blind.
+   */
+  public boolean outcomeUnknown() {
+    return outcomeUnknown;
   }
 }

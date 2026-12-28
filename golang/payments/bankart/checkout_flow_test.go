@@ -329,6 +329,22 @@ func TestCheckoutFlow(t *testing.T) {
 		clWantPlainError(t, err, "Expected a REDIRECT", "FINISHED")
 	})
 
+	t.Run("a FINISHED answer without success is no decline: the buyer may have been charged", func(t *testing.T) {
+		for _, body := range []string{
+			`{"uuid": "u", "returnType": "FINISHED"}`, `{"success": false, "uuid": "u", "returnType": "FINISHED"}`,
+		} {
+			g := clNewGateway(t)
+			g.stubTransaction("debit", body)
+			g.stubTransaction("register", body)
+
+			_, err := g.client(t).StartCheckout(ctx, clAnyDebit(t))
+			clWantPlainError(t, err, "Expected a REDIRECT", "FINISHED")
+
+			_, err = g.client(t).StartRegistration(ctx, clMust(bankart.NewRegisterRequestBuilder("tx").Build()))
+			clWantPlainError(t, err, "Expected a REDIRECT", "FINISHED")
+		}
+	})
+
 	t.Run("a pending answer is not a redirect either", func(t *testing.T) {
 		g := clNewGateway(t)
 		g.stubTransaction("debit", `{"success": true, "uuid": "u", "returnType": "PENDING"}`)
@@ -356,16 +372,13 @@ func TestCheckoutFlow(t *testing.T) {
 		clWantPlainError(t, err, "Expected a REDIRECT", "REDIRECT")
 	})
 
-	t.Run("a REDIRECT that the gateway marked unsuccessful is a failed transaction, not a redirect", func(t *testing.T) {
+	t.Run("a REDIRECT that the gateway did not mark successful is neither a redirect nor a decline", func(t *testing.T) {
 		g := clNewGateway(t)
 		g.stubTransaction("debit", `{"success": false, "uuid": "u", "returnType": "REDIRECT", "redirectUrl": "https://gateway.bankart.si/x"}`)
 
 		_, err := g.client(t).StartCheckout(ctx, clAnyDebit(t))
 
-		var failed *bankart.TransactionFailedError
-		if !errors.As(err, &failed) {
-			t.Fatalf("err = %v (%T), want *bankart.TransactionFailedError", err, err)
-		}
+		clWantPlainError(t, err, "Expected a REDIRECT", "success false")
 	})
 
 	t.Run("a checkout the gateway refused outright is the gateway's error, not a missing redirect", func(t *testing.T) {
