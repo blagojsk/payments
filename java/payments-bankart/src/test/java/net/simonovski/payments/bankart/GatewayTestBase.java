@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import net.simonovski.payments.bankart.signing.HmacSigner;
@@ -29,21 +32,31 @@ abstract class GatewayTestBase {
   protected static final String SHARED_SECRET = "test-shared-secret";
   protected static final String CONTENT_TYPE = "application/json; charset=utf-8";
 
+  @RegisterExtension final WhoAnswered whoAnswered = new WhoAnswered(() -> this.gateway.getPort());
+
+  // Never the wildcard address: macOS can give a wildcard listener a port another process already
+  // holds on 127.0.0.1, and that process then answers the client.
   @RegisterExtension
   protected final WireMockExtension gateway =
       WireMockExtension.newInstance()
           .options(
               com.github.tomakehurst.wiremock.core.WireMockConfiguration.options()
                   .bindAddress("127.0.0.1")
-                  .dynamicPort())
+                  .dynamicPort()
+                  .extensions(whoAnswered))
           .build();
 
   protected BankartClient client() {
-    return new BankartClient(signingConfig());
+    return client(signingConfig());
   }
 
   protected BankartClient unsignedClient() {
-    return new BankartClient(BankartConfig.of(baseUrl(), API_KEY, USERNAME, PASSWORD));
+    return client(BankartConfig.of(baseUrl(), API_KEY, USERNAME, PASSWORD));
+  }
+
+  protected BankartClient client(final BankartConfig config) {
+    HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    return new BankartClient(config, whoAnswered.noting(http), Clock.systemUTC());
   }
 
   protected BankartConfig signingConfig() {
