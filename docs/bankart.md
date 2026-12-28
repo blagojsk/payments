@@ -130,18 +130,24 @@ says one of these:
   other one could mean that the gateway failed halfway.
 - **`success` true**, below HTTP 500 only.
 
-A verdict keeps its meaning. Everything else (an empty body, HTML, a field of the wrong type, JSON of another shape,
-`{"success": false}` with no code) is never a decline. Under a 4xx it is a refusal of the request, and nothing was
-processed. Under every other status it is an unknown outcome:
+Everything else (an empty body, HTML, a field of the wrong type, JSON of another shape, `{"success": false}` with no
+code) is never a decline. Under a 4xx it is a refusal of the request, and nothing was processed. Under every other
+status it is an unknown outcome:
 
 - the client raises `BankartApiException` (Go: `*bankart.APIError`) with `outcomeUnknown()` true, and its HTTP status,
   `errorCode` and raw body kept;
 - the provider raises `PaymentProviderException` (Go: `*payments.ProviderError`) with `outcomeUnknown()` true and the
   code, if the answer named one, never `PaymentDeclinedException`.
 
-**A duplicate transaction is an unknown outcome under every status.** The OpenAPI specification's example of a general
-error is `errorCode` 3004, for a transaction ID that already exists. The second request was refused, but the first may
-have gone through, so the right next step is to look it up, not to correct the request and pay again.
+**The provider reads no more into a verdict than it says.** A checkout has started only on `REDIRECT`, and a refund is
+made only on `FINISHED` or `PENDING` with a `uuid`, both with `success` true. Only `returnType` `ERROR` is a decline.
+Any other answer, such as a checkout that comes back `FINISHED`, is an unknown outcome: the gateway did not call the
+transaction failed, so it may have moved money. The client returns such a response as it came.
+
+**A duplicate transaction is an unknown outcome under every status**, for a transaction and a status lookup; a schedule
+call sends no transaction ID. The OpenAPI specification's example of a general error is `errorCode` 3004, for a
+transaction ID that already exists. The second request was refused, but the first may have gone through, so the right
+next step is to look it up, not to correct the request and pay again.
 
 **A lookup follows the same rules** (`statusByUuid`, `statusByMerchantTransactionId`, `showSchedule`, `reconcile`),
 though it moves no money. It is what a caller asks after an unknown outcome: a failed lookup reported as a stated

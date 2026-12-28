@@ -63,7 +63,7 @@ because it depends on nothing in the model. The Java side keeps what only it has
   `payments.ErrPayment`, and every Bankart-shaped failure `bankart.ErrBankart`. `errors.As` reaches the concrete type
   (`*payments.DeclinedError`, `*payments.ProviderError`, `*payments.WebhookVerificationError`, `*bankart.APIError`,
   `*bankart.TransportError`, `*bankart.TransactionFailedError`) holding the code, status or outcome flag. A request to
-  the gateway that produces no verdict (a transport failure, or an answer that states none) or names a duplicate
+  the gateway that produces no verdict (a transport failure, or an answer that settles nothing) or names a duplicate
   transaction makes `bankart.PaymentProvider` return a `*payments.ProviderError` with `OutcomeUnknown` true, and nothing
   else sets it.
 - **The signature** is HMAC-SHA512 over `METHOD`, the hex SHA-512 of the body, `Content-Type`, `Date` and the request

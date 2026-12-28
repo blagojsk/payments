@@ -197,7 +197,7 @@ needs cancellation reaches below the SPI to `bankart.Client`, whose methods all 
 |---|---|
 | The instrument declined | `*payments.DeclinedError` — tell the buyer; `DeclineCode` is what to branch on |
 | Request rejected, unauthorised, rate-limited | `*payments.ProviderError`, `OutcomeUnknown == false` — safe to correct and retry |
-| **Timeout, dropped connection, an answer that states no verdict, a transaction ID that already exists** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
+| **Timeout, dropped connection, an answer that does not settle the payment, a transaction ID that already exists** | `*payments.ProviderError`, **`OutcomeUnknown == true`** — the payment may have gone through. Recover by asking (`Reconcile`, or a status lookup on your own reference), never by repeating |
 | A webhook did not authenticate | `*payments.WebhookVerificationError`; `Reason` names which component failed |
 | An operation the provider does not declare | `*payments.UnsupportedCapabilityError` |
 | A Bankart card decline arriving as `returnType: ERROR` on the low-level client | returned as a `bankart.TransactionResponse` — a business outcome, not an error. Through the SPI the same decline is a `*payments.DeclinedError` |

@@ -211,7 +211,8 @@ func (c *Client) Options(ctx context.Context, optionsName string, request Option
 // arrives independently of the customer's browser, and may arrive first.
 //
 // It returns a [*TransactionFailedError] if the gateway declined the transaction outright, and an [*Error] if it
-// answered with something other than a redirect, a connector configured for server-to-server use typically.
+// answered with something other than a redirect, a connector configured for server-to-server use typically. After an
+// [*Error] the buyer may have been charged: look the transaction up.
 func (c *Client) StartCheckout(ctx context.Context, request PaymentRequest) (RedirectResult, error) {
 	response, err := c.Debit(ctx, request)
 	if err != nil {
