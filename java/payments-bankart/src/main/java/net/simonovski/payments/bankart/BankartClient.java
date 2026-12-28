@@ -30,6 +30,7 @@ import net.simonovski.payments.bankart.model.PayoutRequest;
 import net.simonovski.payments.bankart.model.RedirectResult;
 import net.simonovski.payments.bankart.model.RefundRequest;
 import net.simonovski.payments.bankart.model.RegisterRequest;
+import net.simonovski.payments.bankart.model.ReturnType;
 import net.simonovski.payments.bankart.model.ScheduleResponse;
 import net.simonovski.payments.bankart.model.StartScheduleRequest;
 import net.simonovski.payments.bankart.model.StatusResponse;
@@ -232,13 +233,13 @@ public final class BankartClient {
   }
 
   static RedirectResult toRedirect(final TransactionResponse response) {
-    if (response.isError()) {
+    if (response.returnType() == ReturnType.ERROR) {
       throw new BankartTransactionException(response);
     }
-    if (!response.isRedirect() || Text.isBlank(response.redirectUrl())) {
+    if (!response.success() || !response.isRedirect() || Text.isBlank(response.redirectUrl())) {
       throw new BankartException(
-          "Expected a REDIRECT for a hosted checkout but the gateway answered "
-              + response.returnType());
+          "Expected a REDIRECT for a hosted checkout but the gateway answered %s (uuid \"%s\", success %s)"
+              .formatted(response.returnType(), response.uuid(), response.success()));
     }
     return RedirectResult.from(response);
   }
