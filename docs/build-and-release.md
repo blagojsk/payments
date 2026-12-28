@@ -42,8 +42,8 @@ The Go module has no `require` either ([languages.md](languages.md)).
 mkdir -p logs && ./gate.sh > logs/check.log 2>&1
 ```
 
-Nothing runs on GitHub but the release. `./gate.sh --quick` runs the quick part alone; the heavy part (tests) runs
-under `scripts/gate-lock.sh`, so one machine runs one heavy gate at a time.
+GitHub runs only the release and its own security checks (`.claude/rules/gates.md`). `./gate.sh --quick` runs the quick
+part alone; the heavy part (tests) runs under `scripts/gate-lock.sh`, so one machine runs one heavy gate at a time.
 
 The quick part, outside the lock:
 
