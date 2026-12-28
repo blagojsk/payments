@@ -392,9 +392,8 @@ class BankartPaymentProviderTest extends GatewayTestBase {
   }
 
   @Test
-  @DisplayName(
-      "a connector that answers FINISHED instead of REDIRECT is a provider exception, not a null")
-  void aNonRedirectAnswerIsRefused() {
+  @DisplayName("a connector that answers FINISHED instead of REDIRECT may have charged the buyer")
+  void aNonRedirectAnswerIsAnUnknownOutcome() {
     stubTransaction("debit", "{\"success\":true,\"uuid\":\"u\",\"returnType\":\"FINISHED\"}");
 
     assertThatExceptionOfType(PaymentProviderException.class)
@@ -403,7 +402,7 @@ class BankartPaymentProviderTest extends GatewayTestBase {
                 provider()
                     .startCheckout(
                         PaymentIntent.builder("order-1").amount(Money.of("1.00", "EUR")).build()))
-        .satisfies(e -> assertThat(e.outcomeUnknown()).isFalse());
+        .satisfies(e -> assertThat(e.outcomeUnknown()).isTrue());
   }
 
   @ParameterizedTest

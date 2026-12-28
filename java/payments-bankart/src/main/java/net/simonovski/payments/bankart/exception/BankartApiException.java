@@ -54,8 +54,8 @@ public class BankartApiException extends BankartException {
 
   /**
    * True for an answer under any status but a 4xx that states no verdict of the gateway's, and for
-   * a duplicate transaction (3004): the payment may have gone through. Look the transaction up;
-   * never repeat the call blind.
+   * a duplicate transaction (3004) on a transaction or status call: the payment may have gone
+   * through. Look the transaction up; never repeat the call blind.
    */
   public boolean outcomeUnknown() {
     return outcomeUnknown;

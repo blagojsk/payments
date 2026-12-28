@@ -10,6 +10,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.simonovski.payments.EffectiveTiming;
 import net.simonovski.payments.InboundWebhook;
@@ -203,7 +204,12 @@ public final class BankartPaymentProvider implements PaymentProvider {
   public RedirectTarget startCheckout(final PaymentIntent intent) {
     Objects.requireNonNull(intent, "intent");
     PaymentRequest request = intent.isRecurring() ? recurring(intent) : oneOff(intent).build();
-    RedirectResult redirect = translating(() -> client.startCheckout(request));
+    TransactionResponse response =
+        settled(
+            "a REDIRECT for a hosted checkout",
+            TransactionResponse::isRedirect,
+            () -> client.debit(request));
+    RedirectResult redirect = translating(() -> BankartClient.toRedirect(response));
     return new RedirectTarget(redirect.redirectUrl(), redirect.isIframe(), null, redirect.uuid());
   }
 
@@ -285,24 +291,17 @@ public final class BankartPaymentProvider implements PaymentProvider {
     }
 
     Money amount = request.amount();
-    // The isError check is INSIDE translating: client.refund answers a failed refund rather than
-    // throwing, and raising a BankartTransactionException outside this would let a gateway-shaped
-    // exception past the SPI boundary.
     TransactionResponse response =
-        translating(
-            () -> {
-              TransactionResponse refund =
-                  client.refund(
-                      net.simonovski.payments.bankart.model.RefundRequest.of(
-                          request.merchantReference(),
-                          request.paymentRef(),
-                          amount.amount(),
-                          amount.currency()));
-              if (refund.isError()) {
-                throw new BankartTransactionException(refund);
-              }
-              return refund;
-            });
+        settled(
+            "a FINISHED or PENDING refund with a uuid",
+            BankartPaymentProvider::isRefund,
+            () ->
+                client.refund(
+                    net.simonovski.payments.bankart.model.RefundRequest.of(
+                        request.merchantReference(),
+                        request.paymentRef(),
+                        amount.amount(),
+                        amount.currency())));
     return new RefundReceipt(
         response.uuid(),
         request.paymentRef(),
@@ -677,6 +676,39 @@ public final class BankartPaymentProvider implements PaymentProvider {
           response.errorCode() == null ? null : String.valueOf(response.errorCode()),
           null);
     }
+  }
+
+  private static boolean isRefund(final TransactionResponse response) {
+    return (response.returnType() == net.simonovski.payments.bankart.model.ReturnType.FINISHED
+            || response.returnType() == net.simonovski.payments.bankart.model.ReturnType.PENDING)
+        && !Text.isBlank(response.uuid());
+  }
+
+  /**
+   * The answer the operation promises. Only {@code returnType} ERROR is a decline; any other answer
+   * leaves the outcome unknown, because a transaction the gateway did not call failed may have
+   * moved money.
+   */
+  private TransactionResponse settled(
+      final String expected,
+      final Predicate<TransactionResponse> promised,
+      final Supplier<TransactionResponse> call) {
+    TransactionResponse response =
+        translating(
+            () -> {
+              TransactionResponse answer = call.get();
+              if (answer.returnType() == net.simonovski.payments.bankart.model.ReturnType.ERROR) {
+                throw new BankartTransactionException(answer);
+              }
+              return answer;
+            });
+    if (response.success() && promised.test(response)) {
+      return response;
+    }
+    String message =
+        "Expected %s but the gateway answered %s (uuid \"%s\", success %s)"
+            .formatted(expected, response.returnType(), response.uuid(), response.success());
+    throw new PaymentProviderException(message, ID, null, true, new BankartException(message));
   }
 
   /**

@@ -219,7 +219,8 @@ public final class BankartClient {
    *
    * @throws BankartTransactionException if the gateway declined the transaction outright
    * @throws BankartException if it answered with something other than a redirect — a connector
-   *     configured for server-to-server use, typically
+   *     configured for server-to-server use, typically. The buyer may have been charged: look the
+   *     transaction up
    */
   public RedirectResult startCheckout(final PaymentRequest request) {
     return toRedirect(debit(request));
@@ -230,7 +231,7 @@ public final class BankartClient {
     return toRedirect(register(request));
   }
 
-  private RedirectResult toRedirect(final TransactionResponse response) {
+  static RedirectResult toRedirect(final TransactionResponse response) {
     if (response.isError()) {
       throw new BankartTransactionException(response);
     }
@@ -473,7 +474,9 @@ public final class BankartClient {
   private static int lenientInt(final Object value) {
     try {
       BigDecimal number = new BigDecimal(Text.trim(String.valueOf(value)));
-      boolean fits = number.abs().compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0;
+      boolean fits =
+          number.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE - 1L)) > 0
+              && number.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE + 1L)) < 0;
       return fits ? number.intValue() : 0;
     } catch (NumberFormatException e) {
       return 0;
