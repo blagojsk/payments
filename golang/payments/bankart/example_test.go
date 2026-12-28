@@ -386,16 +386,18 @@ func debitAndReport(ctx context.Context, client *bankart.Client) (string, error)
 	var api *bankart.APIError
 	var transport *bankart.TransportError
 	switch {
-	case errors.As(err, &transport):
+	case errors.As(err, &transport), errors.As(err, &api) && api.OutcomeUnknown:
 		return "outcome unknown: look it up by merchant transaction id", nil
 	case errors.As(err, &api):
 		return fmt.Sprintf("rejected, HTTP %d, code %d", api.HTTPStatus, api.ErrorCode), nil
 	case err != nil:
 		return "", err
-	case response.IsError():
+	case response.ReturnType == bankart.ReturnError:
 		// A business outcome (a declined card, say), not a failed call. Branch on the codes in response.Errors.
 		first := response.Errors[0]
 		return fmt.Sprintf("declined with %d", first.ErrorCode), nil
+	case !response.Success:
+		return "outcome unknown: look it up by merchant transaction id", nil
 	}
 	return "started " + response.UUID, nil
 }

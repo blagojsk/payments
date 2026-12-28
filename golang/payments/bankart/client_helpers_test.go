@@ -381,3 +381,16 @@ func clFailingClient(t *testing.T, config bankart.Config, err error, attempts *i
 	}
 	return client
 }
+
+// clFixedAnswer is a client whose gateway gives every request the same answer.
+func clFixedAnswer(t *testing.T, answer clScripted) *bankart.Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(answer.Status)
+		_, _ = io.WriteString(w, answer.Body)
+	}))
+	t.Cleanup(server.Close)
+	return clBuild(t, bankart.Config{
+		BaseURL: server.URL + "/api/v3", APIKey: clAPIKey, Username: clUsername, Password: clPassword, Timeout: 5 * time.Second,
+	})
+}

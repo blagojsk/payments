@@ -578,6 +578,105 @@ func TestClientErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("a server error that states no verdict leaves every operation's outcome unknown", func(t *testing.T) {
+		refund := clMust(bankart.NewRefundRequest("tx", "ref", clAmount("1.00"), "EUR"))
+		capture := clMust(bankart.NewCaptureRequest("tx", "ref", clAmount("1.00"), "EUR"))
+		void := clMust(bankart.NewVoidRequest("tx", "ref"))
+		payout := bankart.PayoutRequest{MerchantTransactionID: "tx", ReferenceUUID: "ref", Amount: clAmount("1.00"), Currency: "EUR"}
+		raise := bankart.IncrementalAuthorizationRequest{
+			MerchantTransactionID: "tx", ReferenceUUID: "ref", Amount: clAmount("1.00"), Currency: "EUR",
+		}
+		register := clMust(bankart.NewRegisterRequestBuilder("tx").Build())
+		deregister := bankart.DeregisterRequest{MerchantTransactionID: "tx", ReferenceUUID: "ref"}
+		start := clMust(bankart.NewStartScheduleRequestBuilder("reg").Build())
+		update := clMust(bankart.UpdateScheduleRequestOfAmount(clAmount("1.00")))
+		cont := clMust(bankart.NewContinueScheduleRequest("2026-04-14T01:00:00+00:00"))
+		calls := map[string]func(*bankart.Client) error{
+			"debit":         func(c *bankart.Client) error { _, err := c.Debit(ctx, clAnyDebit(t)); return err },
+			"preauthorize":  func(c *bankart.Client) error { _, err := c.Preauthorize(ctx, clAnyDebit(t)); return err },
+			"capture":       func(c *bankart.Client) error { _, err := c.Capture(ctx, capture); return err },
+			"void":          func(c *bankart.Client) error { _, err := c.Void(ctx, void); return err },
+			"refund":        func(c *bankart.Client) error { _, err := c.Refund(ctx, refund); return err },
+			"payout":        func(c *bankart.Client) error { _, err := c.Payout(ctx, payout); return err },
+			"incremental":   func(c *bankart.Client) error { _, err := c.IncrementalAuthorization(ctx, raise); return err },
+			"register":      func(c *bankart.Client) error { _, err := c.Register(ctx, register); return err },
+			"deregister":    func(c *bankart.Client) error { _, err := c.Deregister(ctx, deregister); return err },
+			"startSchedule": func(c *bankart.Client) error { _, err := c.StartSchedule(ctx, start); return err },
+			"update":        func(c *bankart.Client) error { _, err := c.UpdateSchedule(ctx, "sc", update); return err },
+			"pause":         func(c *bankart.Client) error { _, err := c.PauseSchedule(ctx, "sc"); return err },
+			"continue":      func(c *bankart.Client) error { _, err := c.ContinueSchedule(ctx, "sc", cont); return err },
+			"cancel":        func(c *bankart.Client) error { _, err := c.CancelSchedule(ctx, "sc"); return err },
+			"show":          func(c *bankart.Client) error { _, err := c.ShowSchedule(ctx, "sc"); return err },
+			"statusByUuid":  func(c *bankart.Client) error { _, err := c.StatusByUUID(ctx, "u"); return err },
+			"statusByMtxId": func(c *bankart.Client) error { _, err := c.StatusByMerchantTransactionID(ctx, "m"); return err },
+			"options": func(c *bankart.Client) error {
+				_, err := c.Options(ctx, "bankList", bankart.OptionsRequestEmpty())
+				return err
+			},
+		}
+		answers := map[string]clScripted{
+			"JSON": {Status: 503, Body: `{"message":"Service Unavailable","status":"503"}`},
+			"HTML": {Status: 504, Body: "<html>Gateway Time-out</html>"},
+		}
+		for name, call := range calls {
+			for kind, answer := range answers {
+				t.Run(name+" "+kind, func(t *testing.T) {
+					client := clFixedAnswer(t, answer)
+
+					apiError := clAPIError(t, call(client))
+
+					if !apiError.OutcomeUnknown {
+						t.Error("OutcomeUnknown = false, want true")
+					}
+					if apiError.HTTPStatus != answer.Status || apiError.RawBody != answer.Body {
+						t.Errorf("error = %+v, want the status and the body as they came", apiError)
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("an answer the gateway states under a server error is still that answer", func(t *testing.T) {
+		client := clFixedAnswer(t, clScripted{Status: 500, Body: `{"success":true,"uuid":"u","returnType":"FINISHED"}`})
+		if response, err := client.Debit(ctx, clAnyDebit(t)); err != nil || response.ReturnType != bankart.ReturnFinished {
+			t.Errorf("debit: response = %+v, err = %v", response, err)
+		}
+		client = clFixedAnswer(t, clScripted{Status: 500, Body: fixtures.Bankart("status-transaction-error.json")})
+		if response, err := client.StatusByUUID(ctx, "u"); err != nil || response.TransactionStatus != "ERROR" {
+			t.Errorf("status: response = %+v, err = %v", response, err)
+		}
+		client = clFixedAnswer(t, clScripted{Status: 500, Body: fixtures.Bankart("schedule-cancelled.json")})
+		if response, err := client.CancelSchedule(ctx, "sc"); err != nil || response.NewStatus != bankart.ScheduleCancelled {
+			t.Errorf("cancel: response = %+v, err = %v", response, err)
+		}
+		client = clFixedAnswer(t, clScripted{Status: 500, Body: fixtures.Bankart("options-error.json")})
+		if response, err := client.Options(ctx, "x", bankart.OptionsRequestEmpty()); err != nil || response.Success {
+			t.Errorf("options: response = %+v, err = %v", response, err)
+		}
+	})
+
+	t.Run("an unknown outcome still carries the code the answer named", func(t *testing.T) {
+		client := clFixedAnswer(t, clScripted{Status: 500, Body: `{"success":false,"errorCode":1000}`})
+
+		_, err := client.Debit(ctx, clAnyDebit(t))
+
+		if apiError := clAPIError(t, err); !apiError.OutcomeUnknown || apiError.ErrorCode != 1000 {
+			t.Errorf("error = %+v, want an unknown outcome with code 1000", apiError)
+		}
+	})
+
+	t.Run("a 4xx refusal is known, whatever its body", func(t *testing.T) {
+		for _, answer := range []clScripted{
+			{Status: 401, Body: "Unauthorized"}, {Status: 404, Body: ""}, {Status: 429, Body: "<html>slow down</html>"},
+		} {
+			_, err := clFixedAnswer(t, answer).Debit(ctx, clAnyDebit(t))
+
+			if apiError := clAPIError(t, err); apiError.OutcomeUnknown {
+				t.Errorf("HTTP %d: OutcomeUnknown = true, want false", answer.Status)
+			}
+		}
+	})
+
 	t.Run("starting a registration with an invalid request is refused before anything is sent", func(t *testing.T) {
 		g := clNewGateway(t)
 

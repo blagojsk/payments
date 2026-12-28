@@ -286,5 +286,588 @@
         }
       }
     ]
-  }
+  },
+  "verdicts": [
+    {
+      "name": "a 503 whose JSON is not the gateway's",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"message\":\"Service Unavailable\",\"status\":\"503\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 504 with an HTML body",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 504,
+      "body": "<html><body>Gateway Time-out</body></html>",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 502 with an empty body",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 502,
+      "body": "",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 with a JSON array",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "[]",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 that failed and names no code",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"Internal error\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 whose errorCode is not a number",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"errorMessage\":\"down\",\"errorCode\":\"UNAVAILABLE\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 whose errorCode is zero",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"errorMessage\":\"down\",\"errorCode\":0}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 that claims success and names an errorCode",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":true,\"uuid\":\"u-1\",\"errorCode\":1004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "1004"
+      }
+    },
+    {
+      "name": "a 503 whose result fields are null",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"returnType\":null,\"newStatus\":null,\"errorCode\":null}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 whose result fields are blank",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"returnType\":\" \",\"newStatus\":\"\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 whose result fields are not text",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"returnType\":{\"a\":1},\"newStatus\":7}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 whose errorCode is a number sent as text",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"Invalid Date header\",\"errorCode\":\"1004\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1004"
+      }
+    },
+    {
+      "name": "a 500 with a blank result field and the gateway's own errorCode",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"returnType\":\"\",\"newStatus\":\"\",\"errorMessage\":\"Invalid Date header\",\"errorCode\":1004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1004"
+      }
+    },
+    {
+      "name": "a 503 whose result fields are booleans",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":false,\"returnType\":false,\"newStatus\":false}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 with an errorCode the documentation gives no meaning",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"Request failed\",\"errorCode\":1000}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "1000"
+      }
+    },
+    {
+      "name": "a 500 with the errorCode of a duplicate transaction",
+      "operations": ["checkout", "refund"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"duplicate\",\"errorCode\":3004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "3004"
+      }
+    },
+    {
+      "name": "a 200 with an HTML body",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "<html><body>Welcome</body></html>",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an empty body",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with a JSON array",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "[]",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 that names a returnType but cannot be read",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"returnType\":\"FINISHED\",\"errors\":\"not-an-array\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 that names a newStatus but cannot be read",
+      "operations": ["cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":true,\"newStatus\":\"CANCELLED\",\"scheduleId\":{\"nested\":true}}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 302 with an HTML body",
+      "operations": ["refund", "cancel"],
+      "status": 302,
+      "body": "<html>Moved</html>",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 400 whose fields cannot be read was refused",
+      "operations": ["checkout", "refund"],
+      "status": 400,
+      "body": "{\"returnType\":\"ERROR\",\"errors\":\"not-an-array\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "0"
+      }
+    },
+    {
+      "name": "a 200 whose JSON is not the gateway's",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"message\":\"Service Unavailable\",\"status\":\"503\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 302 whose JSON is not the gateway's",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 302,
+      "body": "{\"message\":\"Moved\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an empty object",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 that failed and names no code",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorMessage\":\"Internal error\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 whose errorCode is not a number",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":\"UNAVAILABLE\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 200 with an errorCode the documentation gives no meaning is a stated refusal",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorMessage\":\"Request failed\",\"errorCode\":1000}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1000"
+      }
+    },
+    {
+      "name": "a 200 with the errorCode of a duplicate transaction",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorMessage\":\"duplicate\",\"errorCode\":3004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "3004"
+      }
+    },
+    {
+      "name": "a 400 with the errorCode of a duplicate transaction",
+      "operations": ["checkout", "refund"],
+      "status": 400,
+      "body": "{\"success\":false,\"errorMessage\":\"duplicate\",\"errorCode\":3004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": "3004"
+      }
+    },
+    {
+      "name": "a 500 whose errorCode is 1004 only after an overflow",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorCode\":4294968300}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 429 whose JSON is not the gateway's was refused, not declined",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 429,
+      "body": "{\"message\":\"slow down\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "0"
+      }
+    },
+    {
+      "name": "a success that names no returnType",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":true}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a success whose returnType is not known",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":true,\"uuid\":\"u-1\",\"returnType\":\"NEW\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a success that answers a page",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":true,\"uuid\":\"u-1\",\"returnType\":\"HTML\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a checkout that finished without a redirect",
+      "operations": ["checkout"],
+      "status": 200,
+      "body": "{\"success\":true,\"uuid\":\"u-1\",\"returnType\":\"FINISHED\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a checkout that is pending without a redirect",
+      "operations": ["checkout"],
+      "status": 200,
+      "body": "{\"success\":true,\"uuid\":\"u-1\",\"returnType\":\"PENDING\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a refund that finished and names no uuid",
+      "operations": ["refund"],
+      "status": 200,
+      "body": "{\"success\":true,\"returnType\":\"FINISHED\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a returnType FINISHED without success",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"uuid\":\"u-1\",\"returnType\":\"FINISHED\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a returnType FINISHED that did not succeed",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"uuid\":\"u-1\",\"returnType\":\"FINISHED\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 with returnType FINISHED without success",
+      "operations": ["checkout", "refund"],
+      "status": 500,
+      "body": "{\"uuid\":\"u-1\",\"returnType\":\"FINISHED\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "the lowest errorCode of 32 bits",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":-2147483648}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "-2147483648"
+      }
+    },
+    {
+      "name": "an errorCode just below 32 bits",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":-2147483649}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "the highest errorCode of 32 bits, with a fraction",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":2147483647.9}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "2147483647"
+      }
+    },
+    {
+      "name": "an errorCode just beyond 32 bits",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":false,\"errorCode\":2147483648}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a returnType ERROR is a decline even where success is true",
+      "operations": ["checkout", "refund"],
+      "status": 200,
+      "body": "{\"success\":true,\"uuid\":\"u-1\",\"returnType\":\"ERROR\",\"errors\":[{\"errorCode\":2016}]}",
+      "expect": {
+        "thrown": "declined",
+        "code": "2016"
+      }
+    },
+    {
+      "name": "a 503 that names a returnType but cannot be read",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"returnType\":\"FINISHED\",\"errors\":\"not-an-array\"}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 503 that names a newStatus but cannot be read",
+      "operations": ["cancel", "reconcile"],
+      "status": 503,
+      "body": "{\"success\":true,\"newStatus\":\"CANCELLED\",\"scheduleId\":{\"nested\":true}}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": true,
+        "code": ""
+      }
+    },
+    {
+      "name": "a 500 with the gateway's own errorCode is a stated refusal",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"errorMessage\":\"Invalid Date header\",\"errorCode\":1004}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "1004"
+      }
+    },
+    {
+      "name": "a 500 with returnType ERROR is a stated decline",
+      "operations": ["checkout", "refund"],
+      "status": 500,
+      "body": "{\"success\":false,\"uuid\":\"u-1\",\"returnType\":\"ERROR\",\"errors\":[{\"errorMessage\":\"Stolen card\",\"errorCode\":2016}]}",
+      "expect": {
+        "thrown": "declined",
+        "code": "2016"
+      }
+    },
+    {
+      "name": "a 500 with a schedule errorCode is a stated refusal",
+      "operations": ["cancel", "reconcile"],
+      "status": 500,
+      "body": "{\"success\":false,\"oldStatus\":\"PAUSED\",\"newStatus\":\"PAUSED\",\"errorMessage\":\"Not allowed\",\"errorCode\":7070}",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "7070"
+      }
+    },
+    {
+      "name": "a 401 with a plain-text body was refused, not left open",
+      "operations": ["checkout", "refund", "cancel", "reconcile"],
+      "status": 401,
+      "body": "Unauthorized",
+      "expect": {
+        "thrown": "provider-error",
+        "outcomeUnknown": false,
+        "code": "0"
+      }
+    }
+  ]
 }

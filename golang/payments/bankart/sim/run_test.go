@@ -227,6 +227,17 @@ func TestRunDebit(t *testing.T) {
 		smContains(t, "output", out, "refused      HTTP 401, errorCode 1004: Invalid Date header", "raw body     "+smBadSig)
 		smOmits(t, "output", out, "-> open redirectUrl")
 	})
+	t.Run("a server error that states no verdict is not printed as a refusal", func(t *testing.T) {
+		g := smStart(t, smAnswer(http.StatusServiceUnavailable, "<html>down</html>"))
+
+		out, err := smRun(t, g, "debit")
+
+		if err != nil {
+			t.Fatalf("Run returned %v, want nil", err)
+		}
+		smContains(t, "output", out, "no verdict   HTTP 503, outcome unknown: ", "raw body     <html>down</html>")
+		smOmits(t, "output", out, "refused")
+	})
 	t.Run("a gateway that cannot be reached is printed as a failure", func(t *testing.T) {
 		g := smStart(t, smAnswer(http.StatusOK, smRedirect))
 		g.server.Close()

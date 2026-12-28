@@ -115,6 +115,48 @@ The general error body, `{"success": false, "errorMessage": ..., "errorCode": ..
 status and the specification gives no status for it, so the status is passed through. A rate-limited lookup (429, with
 `errorCode` 1009) is thereby told from a rejected request, and an unreadable response under 503 reports 503.
 
+### An answer is a verdict only when the gateway states one
+
+The gateway answers a real refusal with HTTP 500 (`errorCode` 1004, above), and its published material says nothing
+about answers of HTTP 500 and above. A proxy in front of any service can also answer for it, while the payment went
+through. So the status alone never makes an answer the gateway's verdict. It is one only when its body can be read and
+says one of these:
+
+- **the call's result**, as text that is not blank: `returnType` for a transaction, `newStatus` for a schedule,
+  `transactionStatus` for a status lookup. For `/options` it is `success`, a boolean.
+- **an `errorCode`, without `success` being true.** Below HTTP 500 any number other than zero counts. Under HTTP 500 and
+  above only the codes known to mean that nothing was processed do: 1002 (validation), 1004 (signature), 1009 (rate
+  limit), 7040 and 7070 (schedule), 8001 (no such transaction). The published material defines no list of codes, so any
+  other one could mean that the gateway failed halfway.
+- **`success` true**, below HTTP 500 only.
+
+Everything else (an empty body, HTML, a field of the wrong type, JSON of another shape, `{"success": false}` with no
+code) is never a decline. Under a 4xx it is a refusal of the request, and nothing was processed. Under every other
+status it is an unknown outcome:
+
+- the client raises `BankartApiException` (Go: `*bankart.APIError`) with `outcomeUnknown()` true, and its HTTP status,
+  `errorCode` and raw body kept;
+- the provider raises `PaymentProviderException` (Go: `*payments.ProviderError`) with `outcomeUnknown()` true and the
+  code, if the answer named one, never `PaymentDeclinedException`.
+
+**The provider reads no more into a verdict than it says.** A checkout has started only on `REDIRECT`, and a refund is
+made only on `FINISHED` or `PENDING` with a `uuid`, both with `success` true. Only `returnType` `ERROR` is a decline.
+Any other answer, such as a checkout that comes back `FINISHED`, is an unknown outcome: the gateway did not call the
+transaction failed, so it may have moved money. The one exception is a `REDIRECT` with `success` true and no
+`redirectUrl`: the buyer had no page to pay on, so nothing was paid and it stays a known failure. The client's `debit`,
+`register` and `refund` return every such answer as it came; its `startCheckout` and `startRegistration` raise a plain
+`BankartException` (Go: `*bankart.Error`) for one, never the decline.
+
+**A duplicate transaction is an unknown outcome under every status**, for a transaction and a status lookup; a schedule
+call sends no transaction ID. The OpenAPI specification's example of a general error is `errorCode` 3004, for a
+transaction ID that already exists. The second request was refused, but the first may have gone through, so the right
+next step is to look it up, not to correct the request and pay again.
+
+**A lookup follows the same rules** (`statusByUuid`, `statusByMerchantTransactionId`, `showSchedule`, `reconcile`),
+though it moves no money. It is what a caller asks after an unknown outcome: a failed lookup reported as a stated
+refusal reads as "the payment does not exist", and the caller pays again. Unknown means the question is still open:
+ask again later, within the rate limit. A lookup that got no answer at all is unknown for the same reason.
+
 ## Test access and the sim connector
 
 - **Access is not self-service.** Per Bankart's merchant onboarding guide (§3.1, §4.1 to 4.2) the merchant signs a

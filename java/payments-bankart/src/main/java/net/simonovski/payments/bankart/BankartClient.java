@@ -1,6 +1,7 @@
 package net.simonovski.payments.bankart;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import net.simonovski.payments.bankart.exception.BankartApiException;
 import net.simonovski.payments.bankart.exception.BankartException;
@@ -28,6 +30,7 @@ import net.simonovski.payments.bankart.model.PayoutRequest;
 import net.simonovski.payments.bankart.model.RedirectResult;
 import net.simonovski.payments.bankart.model.RefundRequest;
 import net.simonovski.payments.bankart.model.RegisterRequest;
+import net.simonovski.payments.bankart.model.ReturnType;
 import net.simonovski.payments.bankart.model.ScheduleResponse;
 import net.simonovski.payments.bankart.model.StartScheduleRequest;
 import net.simonovski.payments.bankart.model.StatusResponse;
@@ -48,8 +51,9 @@ import net.simonovski.payments.internal.Text;
  * A declined card is an outcome, not a failure of the call: the operation methods return a {@link
  * TransactionResponse} with {@code returnType = ERROR} and let the caller decide. What does throw
  * is everything the caller got wrong or cannot proceed past — a rejected signature, invalid request
- * data, a transport failure ({@link BankartTransportException}), or a convenience method whose
- * promised shape did not arrive ({@link #startCheckout}).
+ * data, an answer that states no verdict ({@link BankartApiException#outcomeUnknown()}), a
+ * transport failure ({@link BankartTransportException}), or a convenience method whose promised
+ * shape did not arrive ({@link #startCheckout}).
  */
 public final class BankartClient {
 
@@ -61,6 +65,21 @@ public final class BankartClient {
    * sending no body would fail the "required" half.
    */
   private static final String EMPTY_BODY = "{}";
+
+  // The field that carries each kind of answer's verdict. Under a server error, an answer without
+  // it is not the gateway's: see statesVerdict.
+  private static final String TRANSACTION_VERDICT = "returnType";
+  private static final String SCHEDULE_VERDICT = "newStatus";
+  private static final String STATUS_VERDICT = "transactionStatus";
+  private static final String OPTIONS_VERDICT = "success";
+
+  /** The general error codes known to mean that nothing was processed. */
+  private static final Set<Integer> REFUSALS = Set.of(1002, 1004, 1009, 7040, 7070, 8001);
+
+  /**
+   * Refuses a transaction ID the gateway already has: the first of the two may have gone through.
+   */
+  private static final int DUPLICATE_TRANSACTION = 3004;
 
   private final BankartConfig config;
   private final HttpClient httpClient;
@@ -153,7 +172,7 @@ public final class BankartClient {
   /** The schedule as the gateway sees it now, which is how a subscription is reconciled. */
   public ScheduleResponse showSchedule(final String scheduleId) {
     URI uri = resolve(schedulePath(scheduleId, "get"));
-    return convert(send(get(uri), uri), Codec::scheduleResponse);
+    return convert(send(get(uri), uri, SCHEDULE_VERDICT), Codec::scheduleResponse);
   }
 
   /** Stops billing without ending the schedule; {@link #continueSchedule} resumes it. */
@@ -189,7 +208,8 @@ public final class BankartClient {
    */
   public OptionsResponse options(final String optionsName, final OptionsRequest request) {
     URI uri = resolve("/options/" + config.apiKey() + "/" + encodePathSegment(optionsName));
-    return convert(send(post(uri, serialize(request)), uri), Codec::optionsResponse);
+    return convert(
+        send(post(uri, serialize(request)), uri, OPTIONS_VERDICT), Codec::optionsResponse);
   }
 
   /**
@@ -200,7 +220,8 @@ public final class BankartClient {
    *
    * @throws BankartTransactionException if the gateway declined the transaction outright
    * @throws BankartException if it answered with something other than a redirect — a connector
-   *     configured for server-to-server use, typically
+   *     configured for server-to-server use, typically. The buyer may have been charged: look the
+   *     transaction up
    */
   public RedirectResult startCheckout(final PaymentRequest request) {
     return toRedirect(debit(request));
@@ -211,14 +232,14 @@ public final class BankartClient {
     return toRedirect(register(request));
   }
 
-  private RedirectResult toRedirect(final TransactionResponse response) {
-    if (response.isError()) {
+  static RedirectResult toRedirect(final TransactionResponse response) {
+    if (response.returnType() == ReturnType.ERROR) {
       throw new BankartTransactionException(response);
     }
-    if (!response.isRedirect() || Text.isBlank(response.redirectUrl())) {
+    if (!response.success() || !response.isRedirect() || Text.isBlank(response.redirectUrl())) {
       throw new BankartException(
-          "Expected a REDIRECT for a hosted checkout but the gateway answered "
-              + response.returnType());
+          "Expected a REDIRECT for a hosted checkout but the gateway answered %s (uuid \"%s\", success %s)"
+              .formatted(response.returnType(), response.uuid(), response.success()));
     }
     return RedirectResult.from(response);
   }
@@ -250,7 +271,7 @@ public final class BankartClient {
   private TransactionResponse transaction(final String operation, final Object request) {
     URI uri = resolve("/transaction/" + config.apiKey() + "/" + operation);
     String body = serialize(request);
-    Reply reply = send(post(uri, body), uri);
+    Reply reply = send(post(uri, body), uri, TRANSACTION_VERDICT);
     raiseIfGeneralError(reply);
     return convert(reply, Codec::transactionResponse);
   }
@@ -259,7 +280,7 @@ public final class BankartClient {
     URI uri =
         resolve(
             "/status/" + config.apiKey() + "/" + operation + "/" + encodePathSegment(identifier));
-    Reply reply = send(get(uri), uri);
+    Reply reply = send(get(uri), uri, STATUS_VERDICT);
     raiseIfGeneralError(reply);
     return convert(reply, Codec::statusResponse);
   }
@@ -273,7 +294,7 @@ public final class BankartClient {
    */
   private ScheduleResponse schedule(final String path, final String body) {
     URI uri = resolve(path);
-    return convert(send(post(uri, body), uri), Codec::scheduleResponse);
+    return convert(send(post(uri, body), uri, SCHEDULE_VERDICT), Codec::scheduleResponse);
   }
 
   private String schedulePath(final String scheduleId, final String operation) {
@@ -336,7 +357,7 @@ public final class BankartClient {
    */
   private record Reply(int status, Map<String, Object> json, String body) {}
 
-  private Reply send(final HttpRequest request, final URI uri) {
+  private Reply send(final HttpRequest request, final URI uri, final String verdict) {
     HttpResponse<String> response;
     try {
       response =
@@ -349,9 +370,10 @@ public final class BankartClient {
     }
 
     String body = response.body();
+    boolean unknown = mayHaveProcessed(response.statusCode());
     if (Text.isBlank(body)) {
       throw new BankartApiException(
-          "Gateway returned a non-JSON body", 0, response.statusCode(), body);
+          "Gateway returned a non-JSON body", 0, response.statusCode(), body, unknown);
     }
     Object parsed;
     try {
@@ -361,15 +383,68 @@ public final class BankartClient {
           "Gateway returned an unparseable body (HTTP " + response.statusCode() + ")",
           0,
           response.statusCode(),
-          body);
+          body,
+          unknown);
     }
     if (!(parsed instanceof Map<?, ?>)) {
       throw new BankartApiException(
-          "Gateway returned a non-JSON body", 0, response.statusCode(), body);
+          "Gateway returned a non-JSON body", 0, response.statusCode(), body, unknown);
     }
     @SuppressWarnings("unchecked")
     Map<String, Object> json = (Map<String, Object>) parsed;
+    if (!statesVerdict(response.statusCode(), json, verdict)) {
+      throw new BankartApiException(
+          errorMessage(
+              json, "Gateway answered HTTP " + response.statusCode() + " without a verdict"),
+          lenientInt(json.get("errorCode")),
+          response.statusCode(),
+          body,
+          unknown);
+    }
     return new Reply(response.statusCode(), json, body);
+  }
+
+  private static boolean isServerError(final int status) {
+    return status >= 500;
+  }
+
+  /**
+   * Whether an answer without a verdict leaves the outcome open. Only a 4xx says by itself that the
+   * request was refused.
+   */
+  private static boolean mayHaveProcessed(final int status) {
+    return status < 400 || isServerError(status);
+  }
+
+  /**
+   * Tells the gateway's own answer from one written by whatever stands in front of it. The status
+   * cannot decide: the gateway refuses a bad signature with HTTP 500 and {@code errorCode} 1004.
+   */
+  private static boolean statesVerdict(
+      final int status, final Map<String, Object> json, final String verdict) {
+    if (namesResult(json, verdict)) {
+      return true;
+    }
+    int code = lenientInt(json.get("errorCode"));
+    return isServerError(status)
+        ? REFUSALS.contains(code) && !claimsSuccess(json)
+        : code != 0 || claimsSuccess(json);
+  }
+
+  private static boolean namesResult(final Map<String, Object> json, final String field) {
+    return switch (json.get(field)) {
+      case Boolean ignored -> field.equals(OPTIONS_VERDICT);
+      case String text -> !Text.isBlank(text);
+      case null, default -> false;
+    };
+  }
+
+  private static String errorMessage(final Map<String, Object> json, final String fallback) {
+    return json.get("errorMessage") instanceof String text ? text : fallback;
+  }
+
+  private static boolean claimsSuccess(final Map<String, Object> json) {
+    return "true".equalsIgnoreCase(String.valueOf(json.get("success")));
   }
 
   /**
@@ -382,25 +457,28 @@ public final class BankartClient {
    */
   private void raiseIfGeneralError(final Reply reply) {
     Map<String, Object> json = reply.json();
-    if (json.get("returnType") != null || json.get("errorCode") == null) {
+    if (namesResult(json, TRANSACTION_VERDICT) || json.get("errorCode") == null) {
       return;
     }
-    Object success = json.get("success");
-    boolean succeeded =
-        Boolean.TRUE.equals(success) || "true".equalsIgnoreCase(String.valueOf(success));
-    if (!succeeded) {
-      Object message = json.get("errorMessage");
+    if (!claimsSuccess(json)) {
+      int code = lenientInt(json.get("errorCode"));
       throw new BankartApiException(
-          message instanceof String text ? text : "Gateway rejected the request",
-          lenientInt(json.get("errorCode")),
+          errorMessage(json, "Gateway rejected the request"),
+          code,
           reply.status(),
-          reply.body());
+          reply.body(),
+          code == DUPLICATE_TRANSACTION);
     }
   }
 
+  /** The integer part, or 0 for anything that is not a 32-bit number. */
   private static int lenientInt(final Object value) {
     try {
-      return new java.math.BigDecimal(Text.trim(String.valueOf(value))).intValue();
+      BigDecimal number = new BigDecimal(Text.trim(String.valueOf(value)));
+      boolean fits =
+          number.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE - 1L)) > 0
+              && number.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE + 1L)) < 0;
+      return fits ? number.intValue() : 0;
     } catch (NumberFormatException e) {
       return 0;
     }
@@ -411,7 +489,11 @@ public final class BankartClient {
       return reader.apply(reply.json());
     } catch (RuntimeException e) {
       throw new BankartApiException(
-          "Could not read the gateway's response", 0, reply.status(), reply.body());
+          "Could not read the gateway's response",
+          0,
+          reply.status(),
+          reply.body(),
+          mayHaveProcessed(reply.status()));
     }
   }
 

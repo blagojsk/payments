@@ -3,6 +3,7 @@ package bankart
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -152,9 +153,12 @@ func (p *PaymentProvider) StartCheckout(intent payments.PaymentIntent) (payments
 	if err != nil {
 		return payments.RedirectTarget{}, err
 	}
-	redirect, err := translating(func() (RedirectResult, error) {
-		return p.client.StartCheckout(context.Background(), request)
-	})
+	response, err := settled("a REDIRECT for a hosted checkout", TransactionResponse.IsRedirect,
+		func() (TransactionResponse, error) { return p.client.Debit(context.Background(), request) })
+	if err != nil {
+		return payments.RedirectTarget{}, err
+	}
+	redirect, err := translating(func() (RedirectResult, error) { return toRedirect(response) })
 	if err != nil {
 		return payments.RedirectTarget{}, err
 	}
@@ -619,19 +623,8 @@ func (p *PaymentProvider) Refund(request payments.RefundRequest) (payments.Refun
 	if err != nil {
 		return payments.RefundReceipt{}, err
 	}
-	// The IsError check is INSIDE translating: Client.Refund answers a failed refund rather than returning an
-	// error, and returning a TransactionFailedError outside it would let a gateway-shaped error past the SPI
-	// boundary.
-	response, err := translating(func() (TransactionResponse, error) {
-		r, err := p.client.Refund(context.Background(), refund)
-		if err != nil {
-			return r, err
-		}
-		if r.IsError() {
-			return r, NewTransactionFailedError(r)
-		}
-		return r, nil
-	})
+	response, err := settled("a FINISHED or PENDING refund with a uuid", isRefund,
+		func() (TransactionResponse, error) { return p.client.Refund(context.Background(), refund) })
 	if err != nil {
 		return payments.RefundReceipt{}, err
 	}
@@ -640,12 +633,38 @@ func (p *PaymentProvider) Refund(request payments.RefundRequest) (payments.Refun
 
 // ---------------------------------------------------------------- translation
 
+func isRefund(r TransactionResponse) bool {
+	return (r.ReturnType == ReturnFinished || r.ReturnType == ReturnPending) && strings.TrimSpace(r.UUID) != ""
+}
+
+// settled returns the answer the operation promises. Only returnType ERROR is a decline; any other answer leaves the
+// outcome unknown, because a transaction the gateway did not call failed may have moved money.
+func settled(
+	expected string, promised func(TransactionResponse) bool, call func() (TransactionResponse, error),
+) (TransactionResponse, error) {
+	response, err := translating(func() (TransactionResponse, error) {
+		r, err := call()
+		if err == nil && r.ReturnType == ReturnError {
+			return r, NewTransactionFailedError(r)
+		}
+		return r, err
+	})
+	if err != nil || response.Success && promised(response) {
+		return response, err
+	}
+	message := fmt.Sprintf("Expected %s but the gateway answered %s (uuid %q, success %t)",
+		expected, response.ReturnType, response.UUID, response.Success)
+	return TransactionResponse{}, &payments.ProviderError{
+		Message: message, Provider: ID, OutcomeUnknown: true, Cause: &Error{Message: message},
+	}
+}
+
 // translating is where everything Bankart-shaped stops.
 //
-// A [*TransportError] becomes an OutcomeUnknown provider error and nothing else does: it is the one case where the
-// payment may already have gone through, and a caller that retried it would charge the buyer twice. Every other
-// failure is a verdict the gateway actually stated. An error that is not Bankart's own (a request the library
-// refused to build) passes through untouched, as the Java IllegalArgumentException did.
+// A [*TransportError], and an [*APIError] whose OutcomeUnknown is set, become an OutcomeUnknown provider error: the
+// payment may already have gone through, and a caller that retried it would charge the buyer twice. An error that is
+// not Bankart's own (a request the library refused to build) passes through untouched, as the Java
+// IllegalArgumentException did.
 func translating[T any](call func() (T, error)) (T, error) {
 	value, err := call()
 	if err == nil {
@@ -664,6 +683,12 @@ func translating[T any](call func() (T, error)) (T, error) {
 			code = strconv.Itoa(first.ErrorCode)
 		}
 		return zero, &payments.DeclinedError{Message: failed.Error(), Provider: ID, DeclineCode: code}
+	case errors.As(err, &api) && api.OutcomeUnknown:
+		code := ""
+		if api.ErrorCode != 0 {
+			code = strconv.Itoa(api.ErrorCode)
+		}
+		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, Code: code, OutcomeUnknown: true, Cause: err}
 	case errors.As(err, &api):
 		return zero, &payments.ProviderError{Message: api.Message, Provider: ID, Code: strconv.Itoa(api.ErrorCode), Cause: err}
 	case errors.Is(err, ErrBankart):

@@ -826,7 +826,7 @@ func TestPVCheckoutErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("a transport failure is the one case whose outcome is unknown", func(t *testing.T) {
+	t.Run("a transport failure leaves the outcome unknown", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stubReset(http.MethodPost, pvTransactionPath("debit"))
 
@@ -840,19 +840,19 @@ func TestPVCheckoutErrors(t *testing.T) {
 		pvAs[*bankart.TransportError](t, err)
 	})
 
-	t.Run("a gateway that answers something other than JSON is a provider error, not a panic", func(t *testing.T) {
+	t.Run("a 502 that is not JSON is a provider error whose outcome is unknown", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stub(http.MethodPost, pvTransactionPath("debit"), http.StatusBadGateway, "<html>Bad gateway</html>")
 
 		_, err := pvProvider(t, g).StartCheckout(pvPlain(t, "order-1", "1.00"))
 
 		failure := pvPaymentFailure[*payments.ProviderError](t, err)
-		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, false)
+		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, true)
 		api := pvAs[*bankart.APIError](t, err)
 		pvAssertEqual(t, "http status", api.HTTPStatus, http.StatusBadGateway)
 	})
 
-	t.Run("a connector that answers FINISHED instead of REDIRECT is a provider error, not a blank redirect", func(t *testing.T) {
+	t.Run("a connector that answers FINISHED instead of REDIRECT may have charged the buyer", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stubTransaction("debit", `{"success":true,"uuid":"u","returnType":"FINISHED"}`)
 
@@ -860,8 +860,9 @@ func TestPVCheckoutErrors(t *testing.T) {
 
 		pvAssertEqual(t, "redirect", target, payments.RedirectTarget{})
 		failure := pvPaymentFailure[*payments.ProviderError](t, err)
-		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, false)
+		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, true)
 		pvAssertContains(t, "message", failure.Message, "REDIRECT")
+		pvAssertContains(t, "message", failure.Message, `uuid "u"`)
 		if !errors.Is(err, bankart.ErrBankart) {
 			t.Error("the cause chain should still lead to bankart.ErrBankart for a caller who wants it")
 		}
@@ -1596,7 +1597,7 @@ func TestPVReconcile(t *testing.T) {
 
 	t.Run("a refusal with no message still reads", func(t *testing.T) {
 		g := pvNewGateway(t)
-		g.stubScheduleGet(`{"success":false}`)
+		g.stubScheduleGet(`{"success":false,"newStatus":"PAUSED"}`)
 
 		_, err := pvProvider(t, g).Reconcile(pvScheduleID)
 
@@ -1617,14 +1618,14 @@ func TestPVReconcile(t *testing.T) {
 		}
 	})
 
-	t.Run("an answer that is not JSON is a provider error", func(t *testing.T) {
+	t.Run("a 503 that is not JSON leaves the schedule's state unknown", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stub(http.MethodGet, pvSchedulePath(pvScheduleID, "get"), http.StatusServiceUnavailable, "maintenance")
 
 		_, err := pvProvider(t, g).Reconcile(pvScheduleID)
 
 		failure := pvPaymentFailure[*payments.ProviderError](t, err)
-		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, false)
+		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, true)
 		pvAssertEqual(t, "http status", pvAs[*bankart.APIError](t, err).HTTPStatus, http.StatusServiceUnavailable)
 	})
 
@@ -1836,15 +1837,14 @@ func TestPVRefund(t *testing.T) {
 		g.expectNothing(t)
 	})
 
-	t.Run("an accepted refund the gateway gave no uuid for cannot be turned into a receipt", func(t *testing.T) {
+	t.Run("an accepted refund the gateway gave no uuid for is an unknown outcome", func(t *testing.T) {
 		g := pvNewGateway(t)
 		g.stubTransaction("refund", `{"success":true,"returnType":"FINISHED"}`)
 
 		_, err := pvProvider(t, g).Refund(partial(t, "ref", "1.00").WithMerchantReference("refund-7"))
 
-		if !errors.Is(err, payments.ErrInvalidArgument) {
-			t.Errorf("err = %v, want payments.ErrInvalidArgument for the blank refundRef", err)
-		}
+		failure := pvPaymentFailure[*payments.ProviderError](t, err)
+		pvAssertEqual(t, "outcomeUnknown", failure.OutcomeUnknown, true)
 	})
 }
 
