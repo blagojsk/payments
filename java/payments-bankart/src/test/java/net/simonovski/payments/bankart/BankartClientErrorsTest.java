@@ -228,7 +228,7 @@ class BankartClientErrorsTest extends GatewayTestBase {
     gateway.stubFor(
         post(urlEqualTo(transactionPath("debit")))
             .willReturn(aResponse().withStatus(200).withFixedDelay(600).withBody("{}")));
-    BankartClient impatient = new BankartClient(signingConfig().withTimeout(Duration.ofMillis(50)));
+    BankartClient impatient = client(signingConfig().withTimeout(Duration.ofMillis(50)));
 
     assertThatExceptionOfType(BankartTransportException.class)
         .isThrownBy(() -> impatient.debit(ANY_DEBIT));
