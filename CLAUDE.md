@@ -43,7 +43,7 @@ Go: `go.mod` lists no `require`, tests use the standard `testing` and `net/http/
 (`staticcheck`, `govulncheck`) are pinned and run with `go run <path>@<version>`. Java: `payments-core` has no
 dependency and `payments-bankart` has `payments-core` alone; WireMock, Jackson (the independent reader the tests assert
 the wire with), JUnit and AssertJ are test scope. Adding a dependency needs a reason in the pull request and in
-`docs/build-and-release.md`, and a good one.
+`docs/build-and-release.md`, and a good one: is it genuinely more than a few hundred lines of well-scoped code?
 
 ## The docs are the spec
 
@@ -88,7 +88,8 @@ and the field named, never the sentence.
 recomputed signature) with an independent reader, never by feeding the writer's output to the reader.
 
 **Signature vectors are computed independently**, never by calling the code under test (`openssl` or a script). A
-signature is compared with `hmac.Equal` in Go and `MessageDigest.isEqual` in Java, never with `==` or `equals`.
+signature or a secret is compared with `hmac.Equal` in Go and `MessageDigest.isEqual` in Java, never with `==` or
+`equals`.
 
 ## Before a commit
 
@@ -117,19 +118,21 @@ mkdir -p logs && ./gate.sh > logs/check.log 2>&1
 
 ## From a branch to master
 
-- Branch from master, with a pull request. Merge master in; never rebase or force-push. Conventional commits. No commit,
-  pull request or file credits a tool. New behaviour comes with a test that fails without it. A slow or flaky test is
-  fixed at its cause, never skipped or given a longer timeout. A comment gives only a reason that is not obvious, an
-  invariant or a workaround.
+- Branch from master, with a pull request. Leave alone a checkout with changes you did not make, and a worktree another
+  session works in. Merge master in; never rebase or force-push. Conventional commits. No commit, pull request or file
+  credits a tool. New behaviour comes with a test that fails without it. A slow or flaky test is fixed at its cause,
+  never skipped or given a longer timeout. A comment gives only a reason that is not obvious, an invariant or a
+  workaround.
 - **Every pull request is reviewed by someone other than its author**, each finding is checked against the code before
   it is fixed or rejected, and the fixes are confirmed.
 - **It merges only on the maintainer's explicit approval, for that branch at that commit**, once the gate passed there
   with current master in it and the review's findings are addressed, as a merge commit. A check that could not run has
   failed: name it when you ask.
-- **GitHub runs only its security checks** (code and secret scanning, `dependency-review.yml`) and the release. They
-  must have passed at that commit too, or the maintainer names and accepts what they found: read them before you ask.
-  Dependency review sees only a version that a `pom.xml` or `go.mod` states for the package itself: not what a package
-  brings along, not what an imported BOM sets, no action and no tool of `gate.sh`.
+- **GitHub runs only its security checks** (code and secret scanning, `dependency-review.yml`) and the release. The
+  security checks must have passed at that commit too, or the maintainer names and accepts what they found: read them
+  before you ask, and name any that failed or still runs. Dependency review sees only a version that a `pom.xml` or
+  `go.mod` states for the package itself: not what a package brings along, not what an imported BOM sets, not an action
+  (ours are pinned by commit), and no tool of `gate.sh`.
 - GitHub opens a pull request by itself for a package with a known vulnerability. Its commit is a `build`, which
   releases nothing, so the raise ships with the next release. Where users cannot wait, raise it on a branch of our own
   as `fix(java)` or `fix(golang)` and close GitHub's. Every other dependency is raised by hand.
