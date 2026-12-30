@@ -4,7 +4,7 @@ A provider-neutral payments library with a Bankart (IXOPAY) adapter, in two main
 parity: Go, the module `github.com/blagojsk/payments/golang` in `golang/`, and Java, the Maven reactor in `java/`
 (`net.simonovski:payments-core` and `net.simonovski:payments-bankart`, packages `net.simonovski.payments.*`, Java 25,
 published to Maven Central). `docs/`, `CLAUDE.md`, `README.md`, `LICENSE`, `NOTICE`, `gate.sh`, `scripts/`,
-`.github/`, `.claude/` and the fixtures both suites read (`testdata/`) are at the root.
+`.github/` and the fixtures both suites read (`testdata/`) are at the root.
 
 ## Never, at all
 
@@ -100,6 +100,41 @@ commit as the code.
 mkdir -p logs && ./gate.sh > logs/check.log 2>&1
 ```
 
+- **`./gate.sh --quick`** is the part without the long tests: formatting, vet, staticcheck, shellcheck and actionlint,
+  the tests of the release and gate scripts, and lines of at most 120 characters in what a branch adds.
+- **The heavy part** is the Go tests with the race detector, `mvn verify` over the whole reactor and govulncheck. It
+  waits for the machine's one lock (`scripts/gate-lock.sh`). Never two gates or Maven builds in one tree; read their own
+  exit code. `scripts/gate-run.sh <repo> <branch>` runs a pushed branch's gate in a fresh worktree and keeps its log in
+  `$HOME/.local/state/gate/gate-logs`.
+- It needs JDK 25, found through `/usr/libexec/java_home`, a C toolchain, for the race detector, and shellcheck and
+  actionlint. Maven run by hand needs `JAVA_HOME` at JDK 25 and builds the whole reactor: never `-pl` without `-am`.
+- **Floors, which only go up**: Go 90% of statements per package, except the `cmd/` entrypoints (`golang/coverage.sh`);
+  Java 90% of lines and 80% of branches per module. A changed gate or floor is first seen failing on a deliberate
+  violation.
+- staticcheck and govulncheck run at pinned versions through `go run`, never from `go.mod`.
+- Java here is plain: records, `final` parameters, no Lombok. No signature in either language takes a consumer's domain
+  type.
+
+## From a branch to master
+
+- Branch from master, with a pull request. Merge master in; never rebase or force-push. Conventional commits. No commit,
+  pull request or file credits a tool. New behaviour comes with a test that fails without it. A slow or flaky test is
+  fixed at its cause, never skipped or given a longer timeout. A comment gives only a reason that is not obvious, an
+  invariant or a workaround.
+- **Every pull request is reviewed by someone other than its author**, each finding is checked against the code before
+  it is fixed or rejected, and the fixes are confirmed.
+- **It merges only on the maintainer's explicit approval, for that branch at that commit**, once the gate passed there
+  with current master in it and the review's findings are addressed, as a merge commit. A check that could not run has
+  failed: name it when you ask.
+- **GitHub runs only its security checks** (code and secret scanning, `dependency-review.yml`) and the release. They
+  must have passed at that commit too, or the maintainer names and accepts what they found: read them before you ask.
+  Dependency review sees only a version that a `pom.xml` or `go.mod` states for the package itself: not what a package
+  brings along, not what an imported BOM sets, no action and no tool of `gate.sh`.
+- GitHub opens a pull request by itself for a package with a known vulnerability. Its commit is a `build`, which
+  releases nothing, so the raise ships with the next release. Where users cannot wait, raise it on a branch of our own
+  as `fix(java)` or `fix(golang)` and close GitHub's. Every other dependency is raised by hand.
+- Never commit or print a secret, an `.env` file, a database dump or personal data.
+
 ## Commits and releases
 
 **Each language is versioned from its own directory, so the commit type says which one a commit releases.** A Java
@@ -115,4 +150,6 @@ overwrite a version, so `release.yml` first checks which of the three artifacts 
 name as partially published. A broken release needs the next version: a releasable commit under `java/`, or a
 `Release-As: vX.Y.Z` footer on a commit under `java/` (`golang/vX.Y.Z` under `golang/`). A merge whose queued run a
 later merge replaced ships in that later version; a hand-pushed tag whose queued run was replaced is re-run, since
-`release-tag.sh` builds a tag that has no release yet.
+`release-tag.sh` builds a tag that has no release yet. The release build runs no tests, since the gate ran before the
+merge, and only it uses the Maven profile `release`, which signs and publishes. A failed release is run again, never
+tagged again. A `!` on a ci, docs, chore, test, style or build commit raises nothing.
