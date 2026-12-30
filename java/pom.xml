@@ -59,10 +59,10 @@
              Current language features are in scope here by choice, not by accident. -->
         <maven.compiler.release>25</maven.compiler.release>
 
-        <jackson.version>2.22.3</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <junit.version>6.0.3</junit.version>
         <assertj.version>3.27.7</assertj.version>
-        <wiremock.version>3.13.2</wiremock.version>
+        <wiremock.version>3.13.3</wiremock.version>
         <jacoco.version>0.8.16</jacoco.version>
         <spotless.version>3.11.0</spotless.version>
         <google-java-format.version>1.35.0</google-java-format.version>
